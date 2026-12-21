@@ -42,3 +42,18 @@ FigCraft reopened the native document and exported all 39 frames with no missing
 | 09-playwright and web equivalent | Separate PW-R2 fixture PW-F01, slot PW-S1 and case PW-C1@1; SS1 keeps its manual attempt lineage |
 
 FigCraft reopened and exported all 45 frames. The 13 affected renders were inspected. The readiness links illustrate state progression; actual fixture resolution, role enforcement and approval are implementation checks.
+
+## AX-14 intermediate workflows
+
+| Frames | Design and interaction coverage |
+| --- | --- |
+| 01, 16, 19, 22, 23, web-23 | Grouped navigation, persistent build and environment on wide screens, release filters and saved-view control, billing scope, job log and compact web drawers |
+| 02, 04, 11, 12 and wide web equivalents | Selected risk, slot and defect detail, prior decision and next action |
+| 06 and web-06 | Suite tree, steps and oracle, result picker, actual input, evidence upload and required reason for Blocked or Skipped |
+| 07–10, 24 and wide web equivalents | Integration actions route to profile editing, JMeter validation, Playwright mapping or managed launch review. Queue links to the matching surface's job center |
+| 14, 15, 19 and wide web equivalents | SS1 drilldown and preview, template and section controls, compact export drawer |
+| 24 and web-24 | QR-06 adapter engineering verification: canonical results, atomic rejection, unchanged report calculator and core schema, and fixture parity. Execution remains an engineering check |
+
+Billing lifecycle routes and web Billing switching are visibly unavailable in this prototype. The compact web report stays in the compact layout. Desktop and web route checks each reached 22 distinct frames, including the required integration paths, and found no cross-surface edge from either entry. Billing stays in P2 until selecting the Catalog tab. Search, sort, selection, input values, actual file handling, runner execution and exported document behavior remain implementation work. Prototype navigation illustrates transitions.
+
+Reopened the native source and exported 47 preview PNGs in FigCraft 0.20.0. Inspected the full contact sheet and enlarged key renders. The AX-13 baseline screenshots for overview, manual, preview and document generation are in [evidence/ax-13](evidence/ax-13).
