@@ -22,7 +22,7 @@ Angka berikut adalah target usulan untuk penerimaan. Profil benchmark usulan men
 
 | ID | Kriteria |
 | --- | --- |
-| QR-01 | Efisiensi kinerja. p95 pergantian proyek ≤ 500 ms dari 100 perpindahan sesudah pemanasan dengan dua job berjalan. |
+| QR-01 | Efisiensi kinerja. p95 pergantian proyek ≤ 500 ms dari 100 perpindahan sesudah pemanasan dengan beban sesuai profil tahap di bawah. |
 | QR-02 | Keandalan. Putus proses pada titik commit dan restore. Saat dibuka kembali, pembacaan memberi keadaan konsisten sebelum atau sesudah transaksi. |
 | QR-03 | Keamanan. Semua akses lintas proyek/role pada fixture ditolak. Rahasia dummy tidak muncul di log, ekspor, atau backup. |
 | QR-04 | Kapabilitas interaksi. Dengan keyboard saja, pengguna menyelesaikan pemilihan proyek, pencatatan hasil, dan ekspor dengan fokus terlihat dan nama kontrol terbaca. |
@@ -47,3 +47,7 @@ Gunakan sembilan karakteristik model kualitas produk edisi 2023 sebagai taksonom
 | Safety | Uji interlock melalui simulator berizin. Semua skenario sensor invalid beralih ke keadaan aman ≤ 1 detik. | Kegagalan dapat membahayakan orang, aset, atau lingkungan |
 
 Lihat [penerimaan](acceptance.md) dan [pelaporan](reporting.md).
+
+## Profil beban QR-01
+
+R1 mengukur 100 pergantian proyek setelah pemanasan saat satu impor fixture dan satu ekspor snapshot aktif di proyek berbeda. R2 mengulang pengukuran terpisah dengan dua managed job aktif di proyek berbeda. Catat p95, build, perangkat dan beban. Restart workspace di luar pengukuran dan cocokkan kepemilikan draf, antrean, hasil job dan ekspor.

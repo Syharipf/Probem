@@ -42,3 +42,9 @@ stateDiagram-v2
 5. Untuk restore biasa, validasi bundle di staging, uji baca, dan ganti direktori aktif secara atomik selama penulisan berhenti. Simpan salinan sebelumnya untuk rollback pra-aktivasi. Setelah ada penulisan pada hasil restore, rollback memerlukan keputusan administrator dengan rekonsiliasi data.
 
 Rancangan mengasumsikan otoritas mempercayai mekanisme handoff yang tervalidasi dan dapat melindungi catatan pencabutan dari restore lama. Detail identitas, fencing, kunci, retensi serta target RPO/RTO perlu prototipe dan persetujuan. Backup mengecualikan nilai secret. Restore ke lokasi lain tetap staging sampai hak tulis sah. Lihat [kontrak](contracts.md).
+
+## Fencing dan identitas otoritas R3
+
+Registry fencing independen dari backup proyek menyimpan projectId, identitas authorityId terverifikasi, epoch, status dan transferId. Setiap mutasi termasuk commit job membutuhkan izin registry. Proposal memakai izin transaksi serial per proyek. Transfer menghentikan izin baru, menunggu transaksi aktif tuntas atau membuktikan sumber terisolasi, lalu mencabut sumber sebelum mengaktifkan tujuan. Jika registry atau bukti drain tidak tersedia, tolak tulis. Desktop lokal R1/R2 harus didaftarkan dan dibekukan sebelum transfer R3.
+
+Handoff mengikat projectId, transferId, identitas sumber/tujuan, epoch lama/baru dan digest bundle. Hanya tujuan terdaftar boleh menerapkannya. Backup tidak dapat menurunkan epoch atau menghidupkan otoritas lama. Setelah tujuan aktif, pulihkan backup sumber pra-transfer hanya sebagai staging/read-only. Percobaan write menerima 409 authority_stale. Pemulihan registry wajib membuktikan epoch tertinggi dan fencing lama sebelum aktivasi. Mekanisme autentikasi dan penyimpanan registry linearizable masih perlu keputusan desain.

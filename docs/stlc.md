@@ -22,3 +22,9 @@ QA lead memakai alur ini untuk menyiapkan, memantau, dan menutup satu siklus pen
 - Catat create, approve, perubahan konfigurasi dan izin, eksekusi, impor, ekspor, serta keputusan pada audit append-only. Simpan aktor, waktu UTC, proyek, aksi, objek/revisi, request ID, dan hasil. Audit ekspor tetap tunduk pada hak akses dan retensi.
 
 Lihat [kontrak](contracts.md) dan [dokumen keluaran](reporting.md).
+
+## Contoh kontrol risiko dan retest
+
+Untuk SS1, QA lead menilai RK1 checkout sebagai 4 × 4 = 16, pemilik QA lead, dan RK2 latensi 4 × 5 = 20, pemilik performance engineer. RK3 akses peran 5 × 3 = 15, pemilik pemilik layanan. Pada cutoff 10.05 UTC, p95 400 ms menyimpang dari ambang 300 ms. Catat tindakan review kapasitas dan retest, pemilik performance engineer, tenggat 12.00 UTC, serta keputusan menahan rilis.
+
+Retest lintas build menautkan attempt baru pada run build baru ke attempt asal via retestOf. Defect merujuk kedua bukti dan tidak memindahkan hasil run awal. Keputusan rilis memakai snapshot yang benar-benar dievaluasi, termasuk build dan konfigurasi yang dinilai.
