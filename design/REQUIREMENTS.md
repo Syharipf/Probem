@@ -31,3 +31,14 @@ All geometry, charts and mockup copy are original project design layers. The sou
 ## Verification
 
 FigCraft reopened the native document and exported all 39 frames with no missing fonts or import notes. Inspected render sheets for every frame and the SS1 report at full size. Checked SS1 values against the reviewed fixture and verified that the branch diff contains design files only.
+
+## AX-13 state corrections
+
+| Frames | Changed behavior |
+| --- | --- |
+| 20-backup | Activation blocked pending compatibility, validation, staging and read verification |
+| 23-jobs and web-23-jobs | J54 receipt persisted with result pending. J61 quarantine follows verified shutdown |
+| 05-readiness and web equivalents | Linked QA lead approval, Ready with authorized Start, and profile-change invalidation to Planned |
+| 09-playwright and web equivalent | Separate PW-R2 fixture PW-F01, slot PW-S1 and case PW-C1@1; SS1 keeps its manual attempt lineage |
+
+FigCraft reopened and exported all 45 frames. The 13 affected renders were inspected. The readiness links illustrate state progression; actual fixture resolution, role enforcement and approval are implementation checks.
