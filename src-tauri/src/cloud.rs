@@ -322,6 +322,8 @@ fn allowed(name: &str) -> bool {
             | "probem_screenshot"
             | "probem_publish"
             | "probem_open"
+            | "probem_manage_links"
+            | "probem_join_link"
             | "probem_invite"
             | "probem_respond"
             | "probem_revoke"
@@ -354,7 +356,7 @@ pub async fn cloud_rpc(name: String, args: Value) -> Result<Value> {
     let result: Value = serde_json::from_slice(&body).map_err(|_| "Unexpected cloud response")?;
     if !ok {
         if result["code"] == "PGRST202" {
-            return Err("Project sharing is not available yet. Ask the Supabase administrator to apply the Probem project sharing migration and check the API schema cache.".into());
+            return Err("Project sharing is not available yet. Ask the Supabase administrator to apply the latest Probem sharing migrations and check the API schema cache.".into());
         }
         return Err(result["message"]
             .as_str()

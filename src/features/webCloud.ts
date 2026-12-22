@@ -88,7 +88,7 @@ export async function rpc<T>(name: string, args: Record<string, unknown>) {
   if (error)
     throw new Error(
       error.code === "PGRST202"
-        ? "Apply the Probem sharing migration in Supabase to enable shared projects."
+        ? "Apply the latest Probem migrations in Supabase to enable this feature."
         : error.message,
     );
   return data as T;

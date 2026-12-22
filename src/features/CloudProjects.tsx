@@ -15,13 +15,7 @@ import { CloudLogin } from "./CloudLogin";
 import "./cloudProjects.css";
 import { SharedWork, type Collaboration } from "./SharedWork";
 
-const roles = {
-  lead: "QA Lead",
-  developer: "Developer",
-  tester: "Tester",
-  viewer: "Viewer (PM / PO)",
-  owner: "Owner",
-};
+import { InviteLinks, JoinLink, pendingInvite, roles } from "./InviteLinks";
 type Role = keyof typeof roles;
 type Project = { id: string; name: string; version: number; role: Role };
 type Hub = { projects: Project[]; invites: Omit<Project, "version">[] };
@@ -108,6 +102,7 @@ export function CloudProjects({
   const [hub, setHub] = useState<Hub>();
   const [current, setCurrent] = useState<Shared>();
   const [preview, setPreview] = useState<StageDocument[]>();
+  const [viaLink, chooseLink] = useState(true);
   const [remove, confirm] = useState("");
   const { user } = status;
   const binding = JSON.stringify(["probem.share", user?.email, source?.id]);
@@ -279,14 +274,19 @@ export function CloudProjects({
       <div className="cloudBody">
         {error && <p role="alert">{error}</p>}
         {!user ? (
-          <CloudLogin
-            configured={status.configured}
-            onBusy={setBusy}
-            onSignedIn={(u) => {
-              fail("");
-              update({ ...status, user: u });
-            }}
-          />
+          <>
+            {pendingInvite() && (
+              <p>Sign in to review your project invitation.</p>
+            )}
+            <CloudLogin
+              configured={status.configured}
+              onBusy={setBusy}
+              onSignedIn={(u) => {
+                fail("");
+                update({ ...status, user: u });
+              }}
+            />
+          </>
         ) : (
           <fieldset disabled={busy}>
             {busy && <small role="status">Working…</small>}
@@ -338,49 +338,69 @@ export function CloudProjects({
                 {current.role === "owner" && (
                   <>
                     <h3>Invite member</h3>
-                    <form
-                      className="cloudRow"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const f = e.currentTarget;
-                        const data = new FormData(f);
-                        mutate(
-                          "invite",
-                          {
-                            p_email: data.get("email"),
-                            p_role: data.get("role"),
-                          },
-                          f,
-                        );
-                      }}
-                    >
-                      <input
-                        aria-label="Email"
-                        name="email"
-                        type="email"
-                        placeholder="Email address"
-                        maxLength={254}
-                        required
-                      />
-                      <select
-                        name="role"
-                        aria-label="Role"
-                        defaultValue="developer"
+                    <div className="cloudTabs">
+                      <button
+                        aria-pressed={viaLink}
+                        onClick={() => chooseLink(true)}
                       >
-                        {(
-                          ["developer", "tester", "lead", "viewer"] as const
-                        ).map((r) => (
-                          <option key={r} value={r}>
-                            {roles[r]}
-                          </option>
-                        ))}
-                      </select>
-                      <button className="primary">Invite member</button>
-                    </form>
-                    <p>
-                      Invitations appear in Probem when the recipient signs in
-                      with the verified email address. No email is sent.
-                    </p>
+                        Invite link
+                      </button>
+                      <button
+                        aria-pressed={!viaLink}
+                        onClick={() => chooseLink(false)}
+                      >
+                        Email invitation
+                      </button>
+                    </div>
+                    {viaLink ? (
+                      <InviteLinks key={current.id} project={current.id} />
+                    ) : (
+                      <>
+                        <form
+                          className="cloudRow"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const f = e.currentTarget;
+                            const data = new FormData(f);
+                            mutate(
+                              "invite",
+                              {
+                                p_email: data.get("email"),
+                                p_role: data.get("role"),
+                              },
+                              f,
+                            );
+                          }}
+                        >
+                          <input
+                            aria-label="Email"
+                            name="email"
+                            type="email"
+                            placeholder="Email address"
+                            maxLength={254}
+                            required
+                          />
+                          <select
+                            name="role"
+                            aria-label="Role"
+                            defaultValue="developer"
+                          >
+                            {(
+                              ["developer", "tester", "lead", "viewer"] as const
+                            ).map((r) => (
+                              <option key={r} value={r}>
+                                {roles[r]}
+                              </option>
+                            ))}
+                          </select>
+                          <button className="primary">Invite member</button>
+                        </form>
+                        <p>
+                          Invitations appear in Probem when the recipient signs
+                          in with the verified email address. No email is sent.
+                        </p>
+                      </>
+                    )}
                     {[...current.members, ...current.pending].map((m) => (
                       <div className="cloudRow" key={m.email}>
                         <div>
@@ -509,6 +529,15 @@ export function CloudProjects({
               </>
             ) : (
               <>
+                <JoinLink
+                  key={user.email}
+                  joined={(id) =>
+                    run(async () => {
+                      await refresh();
+                      await open(id);
+                    })
+                  }
+                />
                 {source && hub && (
                   <div className="cloudRow">
                     <div>

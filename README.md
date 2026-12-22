@@ -7,7 +7,7 @@ Probem (pro-bem) adalah workspace untuk mengelola seluruh siklus pengujian softw
 ## Mulai menggunakan Probem
 
 - **Desktop** — [Jalankan aplikasi](#menjalankan-desktop) dan buka folder proyek dengan Ctrl+O. Untuk pengujian lintas layanan, pilih **Dedicated QA Repository** di **Project Settings → Repositories**.
-- **Web** — [Masuk ke Probem](https://probem.pages.dev/), [buka laporan bersama](docs/cloud.md) atau [siapkan Cloudflare Pages](docs/cloudflare.md). Pemilik proyek menentukan kapan laporan baru dipublikasikan.
+- **Web** — [Masuk ke Probem](https://probem.syharipf.my.id/), [buka laporan bersama](docs/cloud.md) atau [siapkan Cloudflare Pages](docs/cloudflare.md). Pemilik proyek menentukan kapan laporan baru dipublikasikan.
 - **MCP** — [Hubungkan klien AI](docs/mcp.md) dengan token khusus proyek. Akses awal hanya baca.
 
 ## Dokumentasi

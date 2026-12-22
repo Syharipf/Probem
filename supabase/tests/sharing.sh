@@ -22,6 +22,7 @@ insert into auth.identities select id,case when email in ('1@example.org','3@exa
 \i ../migrations/20261222000100_project_sharing.sql
 \i ../migrations/20261222000200_realtime_signals.sql
 \i ../migrations/20261222000300_hybrid.sql
+\i ../migrations/20261222000400_invite_links.sql
 set role authenticated;
 do $$
 declare p uuid; inv uuid; denied text; item record;
@@ -81,5 +82,6 @@ begin
 end $$;
 \i signals.sql
 \i hybrid.sql
+\i links.sql
 SQL
 echo 'Sharing tests passed'

@@ -4,7 +4,7 @@ Build web membuka **Shared projects** saat pengunjung masuk ke halaman utama. Pe
 
 ## Memperbarui deployment Probem
 
-[probem.pages.dev](https://probem.pages.dev/) menggunakan Direct Upload. Push ke GitHub menjalankan CI. Untuk menerbitkan build baru dari komputer yang memiliki akses Cloudflare dan konfigurasi Supabase di `.env.local`, jalankan perintah berikut.
+[probem.syharipf.my.id](https://probem.syharipf.my.id/) menggunakan Direct Upload. Di Supabase Auth, gunakan Site URL `https://probem.syharipf.my.id` dan tambahkan `https://probem.syharipf.my.id/?shared` ke Redirect URLs. Tautan undangan dari `probem.pages.dev` diarahkan ke domain ini. Push ke GitHub menjalankan CI. Untuk menerbitkan build baru dari komputer yang memiliki akses Cloudflare dan konfigurasi Supabase di `.env.local`, jalankan perintah berikut.
 
 ```sh
 bun install --frozen-lockfile
@@ -16,7 +16,7 @@ Upload hanya isi `dist/`. Jangan menjalankan build desktop di antara build Pages
 
 ## Hubungkan GitHub untuk proyek Pages baru
 
-1. Selesaikan [penyiapan Supabase](cloud.md), termasuk ketiga migrasi SQL.
+1. Selesaikan [penyiapan Supabase](cloud.md), termasuk keempat migrasi SQL.
 2. Di **Workers & Pages**, buat proyek Pages dengan integrasi Git dan pilih `Syharipf/Probem`. Gunakan pengaturan berikut.
 
 | Pengaturan | Nilai |

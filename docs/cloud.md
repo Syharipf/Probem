@@ -30,7 +30,17 @@ Jangan memasukkan service role, secret key, kata sandi database, atau Google cli
 
 Di menu akun kanan atas, pilih **Sign in**. Masuk menggunakan Google atau email yang terverifikasi. Dari folder aktif, gunakan **Team access → Invite member**. Untuk proyek lokal dengan login, publikasi dari UI tersedia bagi QA Lead. Periksa nama proyek dan pratinjau laporan sebelum memilih **Publish as owner**. Judul disembunyikan secara bawaan. Lampiran, skrip, bukti mentah, dan file sumber tetap lokal.
 
-Pilih alamat email dan peran anggota. Undangan muncul di aplikasi tanpa pengiriman email undangan. Penerima masuk dengan alamat tersebut, membuka **Shared with me → Invitations**, lalu memilih **Accept** atau **Decline**. Tautan folder dengan proyek cloud disimpan di perangkat pemilik per akun.
+### Undangan melalui tautan
+
+Jalankan [migrasi tautan undangan](../supabase/migrations/20261222000400_invite_links.sql) sekali setelah migrasi sebelumnya. Untuk instalasi desktop dengan domain web sendiri, tetapkan `VITE_PUBLIC_WEB_URL` saat build. Nilai bawaan adalah `https://probem.syharipf.my.id`.
+
+Di proyek bersama, Owner memilih **Invite link**, memilih peran, lalu menekan **Create link → Copy link**. Salin sebelum menutup panel. Satu tautan berlaku 24 jam untuk satu akun terverifikasi. Siapa pun yang memperoleh tautan bisa mengambil peran tersebut terlebih dahulu. Bagikan secara pribadi. Gunakan **Revoke link** untuk membatalkan undangan yang belum dipakai atau cabut akses anggota jika sudah bergabung.
+
+Penerima membuka tautan, masuk di tab yang sama, memeriksa nama proyek dan peran, lalu memilih **Join project**. Menutup pratinjau tidak menghabiskan tautan. Anggota aktif tidak dapat mengubah peran lewat tautan. Bila ada undangan email yang masih tertunda di proyek yang sama, selesaikan terlebih dahulu.
+
+### Undangan melalui alamat email
+
+Untuk membatasi undangan ke satu alamat tertentu, pilih **Email invitation**. Pilih alamat email dan peran anggota. Undangan muncul di aplikasi tanpa pengiriman email undangan. Penerima masuk dengan alamat tersebut, membuka **Shared with me → Invitations**, lalu memilih **Accept** atau **Decline**. Tautan folder dengan proyek cloud disimpan di perangkat pemilik per akun.
 
 | Peran cloud | Hak tambahan setelah membaca laporan |
 |---|---|

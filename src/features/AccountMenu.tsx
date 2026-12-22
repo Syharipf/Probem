@@ -11,6 +11,7 @@ import {
   X,
   Check,
 } from "lucide-react";
+import { pendingInvite } from "./InviteLinks";
 import { CloudProjects } from "./CloudProjects";
 import { cloudStatus, type CloudStatus } from "./cloudTransport";
 import type { Session, Workspace } from "../workspace";
@@ -73,7 +74,8 @@ export function AccountMenu({
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const openOnLoad = useRef(
-    import.meta.env.MODE === "pages" ||
+    !!pendingInvite() ||
+      import.meta.env.MODE === "pages" ||
       new URLSearchParams(location.search).has("shared"),
   );
   const root = useRef<HTMLDivElement>(null);
