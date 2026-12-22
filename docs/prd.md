@@ -1,6 +1,6 @@
-# PRD Axiom
+# PRD Probem
 
-Dokumen ini membantu pemilik produk dan QA lead menetapkan cakupan serta prioritas Axiom. Kebutuhan yang bisa diuji ada di [SRS](srs.md).
+Dokumen ini membantu pemilik produk dan QA lead menetapkan cakupan serta prioritas Probem. Kebutuhan yang bisa diuji ada di [SRS](srs.md).
 
 ## Pengguna dan hasil yang diharapkan
 

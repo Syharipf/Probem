@@ -1,0 +1,253 @@
+.riskPage {
+  container-type: inline-size;
+}
+.riskPage h2 {
+  font-size: 15px;
+  font-weight: 570;
+  color: var(--bright);
+}
+.riskPage p,
+.riskItem h2,
+.riskPage .pickField {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.riskContext,
+.riskLine,
+.riskActions,
+.riskFilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+}
+.riskContext {
+  padding: 13px 0;
+  color: var(--muted);
+  gap: 16px;
+}
+.riskContext .reqPicker {
+  flex: 1;
+  min-width: min(100%, 235px);
+}
+.riskContext > span:last-child {
+  white-space: normal;
+}
+.riskLayout {
+  display: grid;
+  grid-template-columns: minmax(270px, 30%) minmax(0, 1fr);
+  gap: clamp(18px, 3cqi, 40px);
+  align-items: start;
+  padding: 24px 0;
+}
+.riskMatrix {
+  padding-right: clamp(18px, 3cqi, 40px);
+}
+.riskMatrix p,
+.riskEmpty p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0 18px;
+}
+.heatGrid {
+  display: grid;
+  grid-template-columns: 19px 1fr;
+  gap: 4px;
+  align-items: center;
+  max-width: 340px;
+}
+.riskAxis {
+  grid-row: 1/6;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: var(--muted);
+  font-size: 12px;
+  justify-self: center;
+}
+.heatRow {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: 17px repeat(5, 1fr);
+  gap: 4px;
+  align-items: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.heatRow button {
+  aspect-ratio: 1;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  font-weight: 620;
+}
+.riskImpact {
+  grid-column: 2;
+  text-align: center;
+  padding-left: 20px;
+}
+.riskPage [data-level="Low"] {
+  --tone: #76c8b4;
+  --tint: #233936;
+}
+.riskPage [data-level="Medium"] {
+  --tone: #dbc979;
+  --tint: #3e3925;
+}
+.riskPage [data-level="High"] {
+  --tone: #eca776;
+  --tint: #493024;
+}
+.riskPage [data-level="Critical"] {
+  --tone: #ef8e94;
+  --tint: #49282e;
+}
+.riskPage .heatRow button,
+.riskBadge {
+  color: var(--tone);
+  background: var(--tint);
+}
+.riskPage .heatRow button:enabled {
+  border-color: color-mix(in srgb, var(--tone) 38%, transparent);
+}
+.riskPage .heatRow button:enabled:hover,
+.riskPage .heatRow button[aria-pressed="true"] {
+  background: var(--tone);
+  color: #191a1d;
+}
+.riskLegend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 15px;
+  font-size: 12px;
+  margin-top: 22px;
+}
+.riskLegend div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.riskLegend div:before {
+  content: "";
+  background: var(--tone);
+  border-radius: 2px;
+  width: 7px;
+  height: 7px;
+}
+.riskLegend small,
+.riskLine > span:last-child,
+.riskActions {
+  margin-left: auto;
+}
+.riskBadge {
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 540;
+  display: inline-block;
+  vertical-align: middle;
+}
+.riskWork {
+  max-width: 830px;
+  min-width: 0;
+}
+.riskWork [role="status"] {
+  display: block;
+  margin: 6px 0;
+}
+.riskEmpty {
+  margin-top: 32px;
+  max-width: 370px;
+}
+.riskFilters {
+  margin-bottom: 15px;
+}
+.riskFilters .reqSearch {
+  min-width: min(165px, 100%);
+}
+.riskItem {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+}
+.riskItem h2 {
+  margin: 8px 0 4px;
+}
+.riskItem p {
+  margin: 9px 0;
+  line-height: 1.6;
+}
+.riskItem strong {
+  margin-right: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.riskActions {
+  gap: 4px;
+  justify-content: flex-end;
+}
+.riskPage .riskActions button[aria-label] {
+  padding: 0 7px;
+  min-height: 26px;
+}
+.riskForm textarea {
+  resize: vertical;
+}
+.riskForm fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 15px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.legacyRisk summary {
+  cursor: pointer;
+  margin-top: 15px;
+}
+.riskPage .reqEmpty button {
+  background: var(--hover);
+  margin: auto;
+}
+.riskItem,
+.riskForm,
+.riskPage {
+  animation: reveal 0.16s var(--ease);
+}
+@container (max-width:990px) {
+  .riskLayout {
+    grid-template-columns: 1fr;
+  }
+  .riskMatrix {
+    display: grid;
+    grid-template-columns: minmax(210px, 260px) 1fr;
+    gap: 8px 16px;
+    border: none;
+    padding: 0;
+  }
+  .heatGrid {
+    grid-column: 1;
+    grid-row: 1/5;
+  }
+  .riskLegend {
+    grid-template-columns: 1fr;
+    margin: 0;
+  }
+  .riskMatrix p {
+    margin: 0;
+  }
+}
+@container (max-width:415px) {
+  .riskMatrix {
+    display: block;
+  }
+  .riskLegend,
+  .heatGrid {
+    margin-top: 14px;
+  }
+  .riskLegend {
+    grid-template-columns: 1fr 1fr;
+  }
+  .riskForm .propertyGrid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,42 @@
+.localCI dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 25%) minmax(0, 1fr);
+  gap: 10px 14px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px 0;
+  font-size: 12px;
+}
+.localCI dl > div {
+  display: contents;
+}
+.localCI dt {
+  color: var(--muted);
+}
+.localCI dd {
+  margin: 0;
+}
+.localCI code {
+  display: block;
+  user-select: text;
+}
+.localCI code,
+.localCI p {
+  overflow-wrap: anywhere;
+}
+.localCI h3 {
+  font-size: 13px;
+  margin: 18px 0 8px;
+}
+.ciDestinations {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ciDestinations button {
+  border: 1px solid var(--border);
+}
+.ciDestinations svg {
+  color: var(--muted);
+  width: 13px;
+}

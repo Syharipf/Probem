@@ -1,0 +1,141 @@
+.reqPage .recordLine {
+  display: grid;
+  grid-template-columns: var(
+    --columns,
+    minmax(0, 1.2fr) minmax(0, 1fr) minmax(105px, 20%) 16px
+  );
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  gap: 4px 14px;
+  padding: 9px 12px;
+  text-align: left;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.recordLine strong {
+  color: var(--bright);
+  font-weight: 520;
+}
+.recordLine :is(svg, .recordId, .recordDetail) {
+  color: var(--muted);
+}
+.recordLine .recordDetail {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recordHead {
+  background: #202125;
+  color: var(--muted);
+  font-weight: 500;
+}
+.recordStatus::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 2px;
+  background: currentColor;
+}
+.recordStatus:is(
+  [data-result="Mitigated"],
+  [data-result="Closed"],
+  [data-result="Met"],
+  [data-result="Done"],
+  [data-result="Accepted"],
+  [data-result="Ready"]
+) {
+  color: #76c8b4;
+}
+.recordStatus:is(
+  [data-result="Open"],
+  [data-result="Blocked"],
+  [data-result="Not met"]
+) {
+  color: #ef8e94;
+}
+.recordStatus:is([data-result="Mitigating"], [data-result="In progress"]) {
+  color: var(--accent);
+}
+@container (max-width: 660px) {
+  .reqPage .recordHead {
+    display: none;
+  }
+  .reqPage button.recordLine {
+    column-gap: 8px;
+    padding-inline: 8px;
+  }
+  .recordLine:not(.bookOpen) {
+    --columns: minmax(0, 1fr) minmax(0, 30%) 16px;
+  }
+  .recordLine:not(.bookOpen) > :first-child {
+    grid-area: 1 / 1;
+  }
+  .recordLine:not(.bookOpen) .recordDetail {
+    grid-area: 2 / 1;
+  }
+  .recordLine:not(.bookOpen) > :nth-child(n + 3) {
+    grid-row: 1 / 3;
+  }
+}
+
+.reqPage
+  :is(
+    .stageCard,
+    .planStats,
+    .scopeNotes,
+    .scopeLinks,
+    .repoGroup,
+    .integrationProfile,
+    .mcpSetup > section,
+    .execPage > form,
+    .execPage > .localRun
+  ) {
+  min-width: 0;
+  margin-top: 16px;
+  padding: clamp(14px, 2cqw, 22px);
+  background: #1e1f23;
+  border: 1px solid #303238;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.reqPage :is(.stageCard, .localRun, .mcpSetup > section) > :first-child,
+.reqPage .stageCard > .reqHeader h2 {
+  margin-top: 0;
+}
+.reqPage .stageCard > :last-child,
+.reqPage .scopeNotes label:last-child {
+  margin-bottom: 0;
+}
+.reqPage .stageCard > form {
+  border: none;
+  padding-block: 0;
+}
+.reqPage .stageCard > details {
+  border: none;
+  padding-block: 12px;
+}
+.reqPage .stageCard > details + details {
+  border-top: 1px solid var(--border);
+}
+.reqPage .stageCard.recordCard {
+  padding: 0;
+}
+.recordCard:empty {
+  display: none;
+}
+.recordCard .recordHead {
+  background: #24252a;
+  border-radius: 9px 9px 0 0;
+}
+.reqPage .recordCard .recordLine:last-child {
+  border-bottom: none;
+  border-radius: 0 0 9px 9px;
+}

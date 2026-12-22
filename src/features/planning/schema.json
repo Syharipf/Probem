@@ -1,0 +1,377 @@
+{
+  "resources": {
+    "title": "Resources & Estimation",
+    "noun": "allocation",
+    "description": "Estimate effort per work package. Allocate available hours only once across packages.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Activity or resource",
+        "hint": "Regression testing"
+      },
+      {
+        "key": "owner",
+        "label": "Owner or role"
+      },
+      {
+        "key": "hours",
+        "label": "Estimated hours",
+        "kind": "hours"
+      },
+      {
+        "key": "capacity",
+        "label": "Allocated hours",
+        "kind": "hours",
+        "optional": true
+      },
+      {
+        "key": "notes",
+        "label": "Estimation basis & budget",
+        "hint": "Method, assumptions, tools, cost and contingency",
+        "kind": "notes",
+        "optional": true
+      }
+    ]
+  },
+  "schedule": {
+    "title": "Schedule & Milestones",
+    "noun": "milestone",
+    "description": "Set a date range for each activity. Use the same start and due date for a single milestone.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Milestone",
+        "hint": "Integration test window"
+      },
+      {
+        "key": "owner",
+        "label": "Owner",
+        "optional": true
+      },
+      {
+        "key": "start",
+        "label": "Start date",
+        "kind": "date"
+      },
+      {
+        "key": "due",
+        "label": "Due date",
+        "kind": "date"
+      },
+      {
+        "key": "status",
+        "label": "Status",
+        "options": [
+          "Planned",
+          "In progress",
+          "Blocked",
+          "Done"
+        ]
+      },
+      {
+        "key": "notes",
+        "label": "Dependencies & completion conditions",
+        "hint": "Prerequisites, handoffs and definition of done",
+        "kind": "notes",
+        "optional": true
+      }
+    ]
+  },
+  "deliverables": {
+    "title": "Deliverables",
+    "noun": "deliverable",
+    "description": "Record who receives each output and how acceptance will be demonstrated.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Deliverable",
+        "hint": "Test completion report"
+      },
+      {
+        "key": "owner",
+        "label": "Owner",
+        "optional": true
+      },
+      {
+        "key": "due",
+        "label": "Due date",
+        "kind": "date",
+        "optional": true
+      },
+      {
+        "key": "status",
+        "label": "Status",
+        "options": [
+          "Planned",
+          "In review",
+          "Accepted"
+        ]
+      },
+      {
+        "key": "notes",
+        "label": "Acceptance & communication",
+        "hint": "Recipient, format, frequency and acceptance conditions",
+        "kind": "notes"
+      },
+      {
+        "key": "evidence",
+        "label": "Evidence or decision reference",
+        "optional": true,
+        "requiredWhen": {
+          "key": "status",
+          "values": [
+            "Accepted"
+          ]
+        }
+      }
+    ]
+  },
+  "types": {
+    "title": "Test Types",
+    "noun": "test type",
+    "description": "Choose what to test at each level and describe the environment and data needed.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Test type",
+        "options": [
+          "Functional",
+          "Non-functional",
+          "Black-box",
+          "White-box",
+          "Regression",
+          "Confirmation",
+          "Performance",
+          "Security",
+          "Usability",
+          "Accessibility",
+          "Compatibility"
+        ]
+      },
+      {
+        "key": "level",
+        "label": "Test level",
+        "options": [
+          "Component",
+          "Component integration",
+          "System",
+          "System integration",
+          "Acceptance"
+        ]
+      },
+      {
+        "key": "owner",
+        "label": "Owner",
+        "optional": true
+      },
+      {
+        "key": "tools",
+        "label": "Tools & environment",
+        "optional": true
+      },
+      {
+        "key": "notes",
+        "label": "Approach & data",
+        "hint": "Objectives, test data, manual or automated checks and constraints",
+        "kind": "notes"
+      }
+    ]
+  },
+  "techniques": {
+    "title": "Test Techniques",
+    "noun": "technique",
+    "description": "Connect the test basis to a design technique and a measurable coverage target.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Technique",
+        "options": [
+          "Equivalence partitioning",
+          "Boundary value analysis",
+          "Decision table testing",
+          "State transition testing",
+          "Statement testing",
+          "Branch testing",
+          "Error guessing",
+          "Exploratory testing",
+          "Checklist-based testing",
+          "Acceptance test-driven development"
+        ]
+      },
+      {
+        "key": "basis",
+        "label": "Test basis",
+        "hint": "Requirement ID, model or specification"
+      },
+      {
+        "key": "notes",
+        "label": "How to apply",
+        "hint": "Partitions, rules, transitions or exploration charter",
+        "kind": "notes"
+      },
+      {
+        "key": "coverage",
+        "label": "Coverage target",
+        "hint": "All valid and invalid partitions"
+      }
+    ]
+  },
+  "quality": {
+    "title": "Quality Characteristics",
+    "noun": "review",
+    "description": "Review the nine ISO/IEC 25010:2023 product characteristics. Define a measure or explain the exclusion.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Characteristic",
+        "options": [
+          "Functional suitability",
+          "Performance efficiency",
+          "Compatibility",
+          "Interaction capability",
+          "Reliability",
+          "Security",
+          "Maintainability",
+          "Flexibility",
+          "Safety"
+        ]
+      },
+      {
+        "key": "decision",
+        "label": "Decision",
+        "options": [
+          "Include",
+          "Exclude"
+        ]
+      },
+      {
+        "key": "notes",
+        "label": "Rationale",
+        "hint": "Explain the decision for this product",
+        "kind": "notes",
+        "maxBytes": 512
+      },
+      {
+        "key": "measure",
+        "label": "Measure & threshold",
+        "hint": "p95 response time ≤ 500 ms under 50 users",
+        "optional": true,
+        "requiredWhen": {
+          "key": "decision",
+          "values": [
+            "Include"
+          ]
+        }
+      }
+    ]
+  },
+  "mitigation": {
+    "title": "Risk Mitigation",
+    "noun": "action",
+    "description": "Link an action to a registered product risk or leave it unlinked for a project risk. Review residual risk separately.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Action",
+        "hint": "Exercise timeout and retry paths"
+      },
+      {
+        "key": "risk",
+        "label": "Registered risk",
+        "optional": true,
+        "options": []
+      },
+      {
+        "key": "owner",
+        "label": "Owner",
+        "optional": true
+      },
+      {
+        "key": "due",
+        "label": "Due date",
+        "kind": "date",
+        "optional": true
+      },
+      {
+        "key": "status",
+        "label": "Status",
+        "options": [
+          "Planned",
+          "In progress",
+          "Blocked",
+          "Done"
+        ]
+      },
+      {
+        "key": "notes",
+        "label": "Response & residual risk",
+        "hint": "Risk, treatment, verification and remaining exposure",
+        "kind": "notes"
+      },
+      {
+        "key": "evidence",
+        "label": "Evidence or decision reference",
+        "optional": true,
+        "requiredWhen": {
+          "key": "status",
+          "values": [
+            "Done"
+          ]
+        }
+      }
+    ]
+  },
+  "criteria": {
+    "title": "Entry & Exit Criteria",
+    "noun": "criterion",
+    "description": "Review readiness and completion against evidence. These checks do not automatically approve a release.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Criterion",
+        "hint": "All critical scenarios executed"
+      },
+      {
+        "key": "phase",
+        "label": "Phase",
+        "options": [
+          "Entry",
+          "Exit"
+        ]
+      },
+      {
+        "key": "owner",
+        "label": "Owner",
+        "optional": true
+      },
+      {
+        "key": "status",
+        "label": "Status",
+        "options": [
+          "Pending",
+          "Met",
+          "Not met",
+          "Waived"
+        ]
+      },
+      {
+        "key": "notes",
+        "label": "Verification rule",
+        "hint": "Threshold, source of evidence and how to verify",
+        "kind": "notes"
+      },
+      {
+        "key": "evidence",
+        "label": "Evidence or decision reference",
+        "optional": true,
+        "requiredWhen": {
+          "key": "status",
+          "values": [
+            "Met",
+            "Waived"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "productName": "Probem",
+  "identifier": "com.axiom.qa",
+  "build": {
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist",
+    "beforeDevCommand": "bun run dev"
+  },
+  "app": {
+    "windows": [
+      { "title": "Probem", "width": 1440, "height": 900 }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+      "capabilities": [
+        { "identifier": "workspace", "windows": ["main"], "permissions": ["core:event:allow-listen","core:event:allow-unlisten","allow-workspace", "allow-projects","allow-cloud-login","allow-cloud-email-login","allow-cloud-signup","allow-cloud-status","allow-cloud-logout","allow-cloud-rpc","allow-cloud-watch"] }
+      ]
+    }
+  },
+  "bundle": { "icon": ["icons/icon.png"] }
+}

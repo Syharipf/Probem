@@ -1,0 +1,102 @@
+.cloudLogin,
+.cloudLogin form,
+.cloudLogin form label,
+.cloudPassword {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.cloudLogin {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--text);
+}
+.cloudLogin form label,
+.cloudPassword {
+  gap: 6px;
+}
+.cloudLogin .cloudGoogle,
+.cloudLogin form button[type="submit"],
+.cloudLogin form input {
+  min-height: 40px;
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  border: 1px solid #41434b;
+  border-radius: 8px;
+  font: inherit;
+}
+.cloudLogin .cloudGoogle {
+  color: var(--bright);
+  background: var(--hover);
+}
+.cloudLogin form input {
+  color: var(--bright);
+  background: var(--canvas);
+  padding: 8px 12px;
+}
+.cloudLogin .cloudSecret {
+  position: relative;
+}
+.cloudLogin .cloudSecret input {
+  padding-right: 44px;
+}
+.cloudLogin .cloudSecret button {
+  position: absolute;
+  inset: 3px 3px 3px auto;
+  color: var(--muted);
+}
+.cloudLogin form button[type="submit"] {
+  background: var(--accent);
+  color: #251e15;
+  border: 0;
+  font-weight: 600;
+}
+.cloudLogin form button[type="submit"]:enabled:hover {
+  background: #f4d197;
+}
+.cloudLogin button:disabled {
+  cursor: not-allowed;
+}
+.cloudDivider,
+.cloudSwitch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cloudDivider::before,
+.cloudDivider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.cloudSwitch {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cloudSwitch button {
+  padding: 4px;
+  color: var(--accent);
+}
+.cloudLogin [role="alert"] {
+  color: #f1a095;
+}
+.cloudLogin form [role="status"] {
+  color: #76c8b4;
+}
+.cloudSetup {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--canvas);
+  font-size: 12px;
+}
+.cloudSetup strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent);
+}

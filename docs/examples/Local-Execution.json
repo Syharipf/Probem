@@ -1,0 +1,130 @@
+{
+  "project": "Offline integration checks (sample suites)",
+  "stage": "Execution",
+  "side": "outputs",
+  "revision": 1,
+  "generatedAt": "2026-12-21T14:58:46.710Z",
+  "build": "",
+  "version": 18,
+  "redacted": false,
+  "sections": [
+    {
+      "name": "Exit criteria & deliverables",
+      "rows": [
+        {
+          "Criterion": "Execution coverage",
+          "Evidence": "8 of 8 with a pass or fail result"
+        },
+        {
+          "Criterion": "Defect follow-up",
+          "Evidence": "No defects recorded"
+        }
+      ]
+    },
+    {
+      "name": "Attempts & evidence",
+      "rows": [
+        {
+          "Attempt": "A-001",
+          "Case": "TC-001",
+          "Requirement": "REQ-001",
+          "Source": "cypress",
+          "Status": "pass",
+          "At": "2026-12-21T14:57:40.255112153+00:00",
+          "Evidence": "Cypress JUnit · historyComplete=false · retryCount=null",
+          "Samples": 0
+        },
+        {
+          "Attempt": "A-002",
+          "Case": "TC-002",
+          "Requirement": "REQ-001",
+          "Source": "pw",
+          "Status": "pass",
+          "At": "2026-12-21T14:57:42.650671466+00:00",
+          "Evidence": "Playwright JSON · attempt 1 · passed",
+          "Samples": 0
+        },
+        {
+          "Attempt": "A-003",
+          "Case": "TC-003",
+          "Requirement": "REQ-001",
+          "Source": "csv",
+          "Status": "pass",
+          "At": "2026-12-21T14:57:47.856133394+00:00",
+          "Evidence": "JMeter · n=5 · failed=0 · p95=7 ms · complete=true · UTC ms [1797865064786,1797865064797)",
+          "Samples": 5
+        },
+        {
+          "Attempt": "A-004",
+          "Case": "TC-004",
+          "Requirement": "REQ-001",
+          "Source": "newman",
+          "Status": "pass",
+          "At": "2026-12-21T14:57:49.456545484+00:00",
+          "Evidence": "Newman · Requests 1 · Request errors 0 · Assertions 1 · Failed 0 · Pending 0 · Run failures 0",
+          "Samples": 0
+        },
+        {
+          "Attempt": "A-005",
+          "Case": "TC-005",
+          "Requirement": "REQ-001",
+          "Source": "k6",
+          "Status": "pass",
+          "At": "2026-12-21T14:57:50.005745099+00:00",
+          "HTTP requests": 5,
+          "p95 (ms)": 3.496763999999999,
+          "Failure rate": 0,
+          "Checks and thresholds passed": true
+        },
+        {
+          "Attempt": "A-006",
+          "Case": "TC-006",
+          "Requirement": "REQ-001",
+          "Source": "axe",
+          "Status": "pass",
+          "At": "2026-12-21T14:57:51.756951630+00:00",
+          "Evidence": "axe-core · Rules passed 14 · Violations 0 · Incomplete 0",
+          "Samples": 0
+        },
+        {
+          "Attempt": "A-007",
+          "Case": "TC-007",
+          "Requirement": "REQ-001",
+          "Source": "lighthouse",
+          "Status": "pass",
+          "At": "2026-12-21T14:58:02.895978679+00:00",
+          "Evidence": "Lighthouse · Automated accessibility score 1 · Scored audits 9 · Manual review separate",
+          "Samples": 0
+        },
+        {
+          "Attempt": "A-008",
+          "Case": "TC-008",
+          "Requirement": "REQ-001",
+          "Source": "selenium",
+          "Status": "pass",
+          "At": "2026-12-21T14:58:04.257524556+00:00",
+          "Evidence": "Selenium JUnit · historyComplete=false · retryCount=null",
+          "Samples": 0
+        }
+      ]
+    },
+    {
+      "name": "Defects",
+      "rows": []
+    },
+    {
+      "name": "Execution metrics",
+      "rows": [
+        {
+          "Record": "Current revision",
+          "Requirements": 1,
+          "Mapped": 1,
+          "Cases": 8,
+          "Conclusive": 8,
+          "Passed": 8,
+          "Retries": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+FROM docker.io/library/eclipse-temurin:17-jre-jammy@sha256:1e66d809df8d8413d293f69375f8727841821be94d18c9b3b0fd2c069cb511f8
+WORKDIR /suite
+COPY apache-jmeter-5.6.3.tgz ./
+RUN echo "5978a1a35edb5a7d428e270564ff49d2b1b257a65e17a759d259a9283fc17093e522fe46f474a043864aea6910683486340706d745fcdf3db1505fd71e689083  apache-jmeter-5.6.3.tgz" | sha512sum -c - \
+    && tar -xzf apache-jmeter-5.6.3.tgz -C /opt
+COPY catalog.json catalog.jmx run.sh ./
+ENV HOME=/tmp PATH=/opt/apache-jmeter-5.6.3/bin:$PATH
+USER 65534:65534
+ENTRYPOINT ["/bin/sh","run.sh"]

@@ -1,0 +1,519 @@
+main:has(.reqPage:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.reqPage:not([hidden]) {
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  animation: reveal 165ms var(--ease);
+}
+.register {
+  height: 100%;
+  overflow: auto;
+  padding: 22px clamp(15px, 2.5vw, 38px);
+}
+.reqPage button {
+  gap: 7px;
+  font-size: 12px;
+  min-height: 31px;
+}
+.reqPage button:disabled {
+  cursor: default;
+}
+.reqPage .primary {
+  background: var(--accent);
+  color: #241e16;
+  font-weight: 620;
+  justify-content: center;
+  padding-inline: 13px;
+}
+.reqPage .primary:enabled:hover {
+  background: #f4d197;
+  color: #151619;
+}
+.reqPage :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #393b42;
+  background: var(--canvas);
+  border-radius: 5px;
+  font: inherit;
+  color: var(--bright);
+  padding: 7px 9px;
+}
+.reqPage :is(input:not([type="checkbox"]), select, textarea):focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.reqPage
+  :is(
+    .reqHeader,
+    .reqButtons,
+    .contextLine,
+    .reqToolbar,
+    .reqSearch,
+    .bulk,
+    .reqTools,
+    .editorSection,
+    .attachment,
+    footer,
+    .reqNotice,
+    .password,
+    .path,
+    summary
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.reqHeader,
+.reqNotice,
+.attachment,
+.editorSection {
+  justify-content: space-between;
+}
+.reqHeader,
+.reqButtons,
+.reqToolbar,
+.bulk,
+.reqEditor footer,
+.contextLine {
+  flex-wrap: wrap;
+}
+.reqPage h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.reqPage h1 small {
+  font-size: 14px;
+  font-weight: 450;
+  margin-left: 5px;
+}
+.reqPage :is(small, .contextLine, .reqEmpty p) {
+  color: var(--muted);
+  font-size: 12px;
+}
+.reqPage .contextLine {
+  margin: 5px 0 20px;
+}
+.contextLine span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.contextLine button {
+  min-height: 22px;
+  color: var(--text);
+}
+.reqButtons [aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--bright);
+}
+.reqToolbar {
+  margin: 20px 0 12px;
+}
+.reqToolbar,
+.bulk {
+  font-size: 12px;
+}
+.reqSearch {
+  flex: 1;
+  min-width: min(210px, 100%);
+  position: relative;
+}
+.bulk,
+.reqNotice,
+.importReview {
+  background: var(--hover);
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.bulk b {
+  margin-right: auto;
+}
+.importReview button {
+  display: inline-flex;
+}
+.tableScroll {
+  overflow: auto;
+  max-height: calc(100dvh - 170px);
+}
+.tableScroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tableScroll :is(th, td) {
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--border);
+  max-width: 165px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tableScroll th {
+  position: sticky;
+  top: 0;
+  background: #202125;
+  color: var(--muted);
+  font-weight: 500;
+  z-index: 1;
+}
+.tableScroll th button,
+.tableScroll .recordTitle {
+  padding: 0;
+  max-width: 100%;
+}
+.tableScroll th svg {
+  width: 12px;
+  opacity: 0.55;
+}
+.tableScroll [aria-sort="none"] svg {
+  opacity: 0;
+}
+.tableScroll th:hover svg,
+.tableScroll th:focus-within svg {
+  opacity: 1;
+}
+.tableScroll td:nth-child(2) {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.tableScroll td:nth-child(3) {
+  min-width: 170px;
+  max-width: 330px;
+  width: 35%;
+  color: var(--bright);
+  font-weight: 530;
+}
+.tableScroll tbody tr {
+  cursor: pointer;
+  transition: background-color 0.14s;
+}
+.tableScroll tbody :is(tr:hover, .viewing, [aria-selected="true"]) {
+  background: var(--hover);
+}
+.reqStatus:before {
+  content: "";
+  display: inline-block;
+  background: currentColor;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+[data-priority="Critical"],
+[data-status="Rejected"] {
+  color: #e18b82;
+}
+[data-status="Approved"] {
+  color: #70c3ae;
+}
+[data-priority="High"],
+[data-status="In Review"] {
+  color: var(--accent);
+}
+.reqEmpty {
+  text-align: center;
+  margin: clamp(35px, 10vh, 110px) auto;
+  max-width: 390px;
+}
+.reqEmpty > svg {
+  height: 30px;
+  width: 30px;
+  color: var(--muted);
+}
+.reqEmpty h2 {
+  font-size: 16px;
+  margin-top: 12px;
+  color: var(--bright);
+  font-weight: 550;
+}
+.reqEditor {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 3;
+  width: min(445px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: #1f2024;
+  border-left: 1px solid #393a40;
+  box-shadow: -15px 0 42px #0003;
+  transition: width 0.2s var(--ease);
+  animation: editorIn 0.2s var(--ease);
+}
+.reqEditor.wide {
+  width: min(760px, 100%);
+}
+.reqEditor.mini {
+  inset: auto 12px 12px auto;
+  width: min(340px, 95%);
+  border: 1px solid #43464c;
+  border-radius: 8px;
+}
+.reqTools {
+  padding: 9px 13px 9px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.reqTools small {
+  margin-right: auto;
+}
+.reqEditor form:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.editorBody {
+  overflow: auto;
+  padding: 18px 20px;
+  flex: 1;
+}
+.editorBody fieldset,
+.propertyGrid,
+.reqLogin form,
+.reqPage :is(fieldset, form) label {
+  display: grid;
+  gap: 15px;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.propertyGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.reqPage :is(fieldset, form) label {
+  font-size: 12px;
+  gap: 5px;
+}
+.reqEditor textarea {
+  resize: vertical;
+  min-height: 70px;
+}
+.reqEditor :is(.editorSection, .versions, footer) {
+  border-top: 1px solid #34353a;
+  padding-top: 14px;
+  margin-top: 20px;
+}
+.reqEditor footer {
+  padding: 13px 20px;
+  margin: 0;
+  flex-direction: row-reverse;
+}
+.reqEditor footer p {
+  width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.attachment button {
+  min-width: 0;
+}
+.versions summary {
+  cursor: pointer;
+}
+.versions > div {
+  margin: 15px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.versions small {
+  display: block;
+}
+.versions p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.versions strong {
+  color: var(--muted);
+  font-weight: 500;
+  margin-right: 8px;
+  text-transform: capitalize;
+}
+.reqLogin {
+  max-width: 430px;
+  margin: 8vh auto;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.reqLogin .path {
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.reqLogin form {
+  margin-top: 22px;
+}
+.reqPage
+  :is(
+    .reqNotice,
+    .bulk,
+    .importReview,
+    .req-insights,
+    tbody tr,
+    .versions > div,
+    .attachment,
+    .reqEmpty
+  ) {
+  animation: reveal 165ms var(--ease);
+}
+@keyframes editorIn {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reqPage:not([hidden]),
+  .reqPage * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.reqLogin .access form label.convert {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 8px;
+}
+.reqPage .dropFile {
+  width: 100%;
+  justify-content: center;
+  border: 1px dashed #4c4e55;
+  min-height: 46px;
+  color: var(--muted);
+  margin-top: 9px;
+}
+
+.sideEditor {
+  container-type: inline-size;
+}
+.sideEditor .reqTools b {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.sideEditor .discardPrompt {
+  padding: 12px 20px;
+  flex-wrap: wrap;
+  background: var(--canvas);
+}
+.sideEditor .editorBody {
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.sideEditor .editorBody form {
+  margin: 0;
+  gap: 14px;
+  border: none;
+  background: none;
+  padding: 0;
+}
+.sideEditor form.planEdit footer {
+  position: sticky;
+  bottom: -18px;
+  margin-top: 0;
+  padding: 12px 0;
+  background: #1f2024;
+  z-index: 1;
+}
+.sideEditor .editorBody > .reqPicker {
+  margin-bottom: 16px;
+}
+.teamRoles {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px 18px;
+  background: var(--canvas);
+  border-radius: 8px;
+  padding: 14px;
+}
+.teamRoles dt,
+.teamMember b {
+  color: var(--bright);
+  font-weight: 550;
+}
+.teamRoles dd {
+  margin: 0;
+}
+.teamMember {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 42px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.teamMember button:first-of-type {
+  margin-left: auto;
+}
+.teamForm {
+  margin-top: 18px;
+}
+
+.reqPage
+  :is(
+    .acCoverage,
+    .testContext,
+    .riskContext,
+    .questionContext,
+    .traceCoverage,
+    .bookTotals
+  ) {
+  background: #202125;
+  border-radius: 9px;
+  padding: 11px 14px;
+}
+.reqPage
+  :is(
+    .ri-strip > section,
+    .acIndex,
+    .acWork,
+    .riskLayout > .riskMatrix,
+    .riskWork,
+    .bookList,
+    .testLayout > div,
+    .questionLayout > div,
+    .questionSource
+  ) {
+  min-width: 0;
+  background: #1e1f23;
+  border: 1px solid #303238;
+  border-radius: 10px;
+  padding: clamp(12px, 1.65cqi, 20px);
+}
+.reqPage :is(.testLayout, .riskLayout, .questionLayout, .acLayout) {
+  gap: 16px;
+  align-items: start;
+}
+.reqPage .riskLayout {
+  padding-block: 16px;
+}
+.reqPage .bookList .riskFilters,
+.reqPage .riskWork .riskFilters {
+  margin-top: 0;
+}
+.reqPage .bookRow .bookMore {
+  background: var(--sidebar);
+  border-radius: 0 0 7px 7px;
+}
+.reqPage .testRow {
+  border-top: 0;
+  padding-block: 12px;
+}
+.reqPage .questionSource h3 {
+  border-top: 0;
+  padding-top: 0;
+}
+.reqPage .acRow {
+  border-top: 0;
+  background: var(--canvas);
+  border-radius: 8px;
+  padding: 14px;
+}

@@ -1,0 +1,118 @@
+# MCP lokal untuk proyek pribadi dan tim
+
+Satu proses MCP mengakses satu proyek Probem yang sudah ada. Klien menjalankan executable lokal dan bertukar pesan JSON-RPC melalui STDIO. Mode bawaan hanya mengizinkan pembacaan. Server tidak membuka port HTTP.
+
+## Mulai dari desktop
+
+Di **Project Settings → MCP**, klik **Copy configuration** untuk menyalin JSON. Jika harness memakai `mcpServers`, gabungkan entri itu ke konfigurasi yang sudah ada. Untuk format lain, pilih transport STDIO lalu gunakan nama server, `command`, dan `args` dari JSON. Masukkan setiap argumen secara terpisah. Harness harus berjalan di lingkungan yang bisa menjalankan executable Probem dan mengakses folder proyek.
+
+Akses baca aktif secara bawaan. Untuk mengizinkan penulisan, pilih **Include write access in configuration** sebelum menyalin. Menyalin teks tidak mengubah konfigurasi klien. Jika server sudah terdaftar, perbarui entri yang ada untuk mengubah hak akses.
+
+## Token proyek pribadi dan tim
+
+Semua koneksi, termasuk Personal dan akses baca, wajib memakai token. Setelah memperbarui Probem, hentikan proses MCP lama, buka ulang desktop versi baru, lalu terbitkan token baru. Token lama tidak berlaku pada versi ini.
+
+Untuk proyek tim, masuk dengan akun lokal pemilik token. Di **Project Settings → MCP**, pilih cakupan lalu klik **Issue read-only token** atau **Issue write token**. Gunakan **Copy token** dan simpan sebagai `PROBEM_MCP_TOKEN` di lingkungan proses server MCP untuk proyek ini saja. Gunakan pengelola rahasia klien dan hindari variabel global lintas proyek. Token berlaku 24 jam. Penerbitan ulang menggantikan token sebelumnya. **Revoke my token**, penghapusan akun, dan penggantian kata sandi membatalkan token yang terkait. Jangan tempel token ke chat, argumen CLI, atau repositori.
+
+Untuk proyek tim, konfigurasi desktop menambahkan `--team`. Tambahkan `--write` hanya bila token mengizinkan penulisan. Role ditentukan dari akun yang menerbitkan token.
+
+| Akun lokal | Akses tulis MCP |
+|---|---|
+| QA Lead dan Viewer | Hanya baca |
+| Developer | Hanya `probem_transition_defect` dengan `id` dan `version`. Satu langkah per permintaan dari Open atau Reopened ke Triaged, Fixing, lalu Ready for Retest |
+| Tester | Requirement, acceptance criteria, planning, kasus uji, environment dan hasil manual sesuai batasan baseline |
+| Personal | Alat tulis yang sama dengan Tester dengan token Personal yang mengizinkan penulisan |
+
+Semua role bisa membaca ringkasan, skema, daftar data, detail requirement dan closure. Retest tetap dilakukan Tester. Tidak ada akses persetujuan rilis melalui MCP. Izin ini berlaku untuk operasi melalui Probem. Batasi juga akses langsung klien AI ke file SQLite dan terminal lewat izin sistem operasi. Undangan cloud tidak memberikan akses ke MCP lokal.
+
+## Persiapan
+
+1. Buka folder di aplikasi desktop dan pastikan proyek dapat dimuat. Pilih folder yang berisi `.probem/project.json` dan `.probem/workspace.sqlite`. Workspace sementara tidak didukung.
+2. Gunakan executable dari build tepercaya. Untuk membangun versi pengembangan, siapkan [dependensi desktop](../README.md#menjalankan-desktop), lalu jalankan perintah berikut di root repositori.
+
+```sh
+bun install --frozen-lockfile
+cargo build --manifest-path src-tauri/Cargo.toml
+```
+
+Pada Linux, executable hasil build ada di `src-tauri/target/debug/probem`. Gunakan jalur absolut executable dan proyek pada konfigurasi klien. Berikut perintah yang akan dijalankan klien.
+
+```sh
+/opt/probem/probem mcp --project "/home/user/Projects/Checkout QA"
+```
+
+Setelah variabel token tersedia, jika dijalankan di terminal, proses menunggu pesan protokol pada stdin. Klien dapat memulai proses ini sendiri. Untuk proyek kedua, buat entri server lain dengan nama, jalur, dan token berbeda. Token terikat ke lokasi database. Jika folder dipindah atau disalin, terbitkan token di lokasi baru. Peralihan mode Personal dan tim membatalkan token proyek.
+
+## Contoh konfigurasi `mcpServers`
+
+```json
+{
+  "mcpServers": {
+    "probem-checkout": {
+      "command": "/opt/probem/probem",
+      "args": ["mcp", "--project", "/home/user/Projects/Checkout QA"]
+    }
+  }
+}
+```
+
+Ganti kedua jalur contoh sebelum menyimpan. Jalur yang mengandung spasi tetap satu argumen. Pada Windows, gunakan executable `.exe` dan gandakan karakter garis miring terbalik dalam string JSON.
+
+## Cek koneksi dan hak akses
+
+Buka sesi baru dan minta klien menggunakan `probem_overview` untuk membaca versi serta ringkasan proyek. Pastikan proyek yang dimaksud sudah benar sebelum mengaktifkan penulisan. Periksa kontrak alat yang tersedia melalui `tools/list`.
+
+| Alat baca | Masukan | Kegunaan |
+| --- | --- | --- |
+| `probem_get_schema` | `{"section":"techniques"}` | Pilihan resmi, tipe, batas, relasi dan field wajib. Gunakan `{}` untuk seluruh definisi yang tersedia. |
+| `probem_overview` | `{}` | Ringkasan proyek dan versi data |
+| `probem_list` | `{"section":"requirements","offset":0,"limit":20}` | Meninjau satu bagian secara bertahap |
+| `probem_requirement_details` | `{"id":1}` | Meninjau deskripsi, kriteria penerimaan, kasus terkait dan hasil yang diharapkan |
+| `probem_closure` | `{}` | Memeriksa metrik dan keputusan yang sudah tercatat |
+
+Nilai `section` meliputi `requirements`, `cases`, `attempts`, `defects`, `environments` dan delapan bagian Planning di bawah. `offset` dimulai dari 0. Batas bawaan 20 baris dan rentang `limit` 1–50.
+
+## Menambahkan data dengan izin tulis
+
+Untuk konfigurasi manual, tambahkan `"--write"` sebagai argumen terakhir executable dan mulai ulang server hanya jika klien dipercaya untuk mengubah proyek. Hapus argumen itu dan mulai ulang untuk kembali ke mode baca. Gunakan proyek percobaan saat pertama mencoba.
+
+Semua operasi tulis membutuhkan `version` terkini dari `probem_overview`. Setelah menulis, baca ulang versi sebelum perubahan berikutnya. Jika ada konflik, muat ulang data dan periksa perubahan terlebih dahulu agar tidak membuat duplikat. Baseline yang disetujui melindungi requirement, Planning, kasus uji, dan Environment. Hasil manual masih bisa ditambahkan setelah Readiness dikonfirmasi sampai keputusan ditandatangani. Retest bisa menutup atau membuka kembali defect yang menunggu retest. Klik **Refresh project data** di halaman MCP untuk melihat hasil penyimpanan terbaru di desktop.
+
+| Tahap | Alat | Masukan selain `version` |
+| --- | --- | --- |
+| Analysis | `probem_add_requirement` | `title`, opsional `description`, `priority`, `kind`, `module`, `category`, `feature`, `source`, `sourceType`, `assignee`, `tags` |
+| Analysis | `probem_update_requirement` | `id` aktif dan minimal satu field di atas. `tags` menggantikan seluruh daftar. |
+| Analysis | `probem_add_acceptance_criterion` | `id` requirement dan `text` kriteria penerimaan |
+| Planning | `probem_add_planning` | `section` dan `row` untuk menambahkan satu baris |
+| Development | `probem_add_case` | `req` berupa ID requirement, `title`, `key`, `expected`, `gate` (`mandatory`, `optional`, `latency`), opsional `steps` dan `preconditions` |
+| Environment | `probem_add_environment` | `title`, `notes`, opsional `owner`, `status` |
+| Execution | `probem_record_manual` | `case` berupa ID kasus, `status` (`pass`, `fail`, `blocked`, `skipped`) dan `evidence` berdasarkan pengujian aktual |
+
+Sebelum menulis, periksa `probem_get_schema`. Bagian `sections` menjelaskan field dan relasi. Untuk Planning, periksa `options`, `required`, dan `requiredWhen`. Nilai dropdown lama tetap dapat dipertahankan. Untuk risiko, gunakan ID requirement dan risiko dari `probem_requirement_details` dalam format `1:2`. Bagian `inputs` memuat kontrak alat tulis. Jika `writeTools` kosong, gunakan desktop. Sesi baca saja tetap dapat melihat kontrak tetapi tidak dapat menulis. Gunakan `configuration` untuk skema environment.
+
+Planning mendukung `resources`, `schedule`, `deliverables`, `types`, `techniques`, `quality`, `mitigation`, dan `criteria`. Setiap nilai dalam `row` berupa string. Contoh argumen untuk `probem_add_planning` ketika versi yang terbaca adalah 3.
+
+```json
+{
+  "version": 3,
+  "section": "resources",
+  "row": {"title": "Checkout regression", "owner": "QA", "hours": "4"}
+}
+```
+
+## Contoh alur dari requirement sampai penutupan
+
+1. Baca requirement dan kasus uji. Minta klien mencocokkan ID dan merangkum requirement yang belum memiliki kasus. Periksa seluruh halaman hasil sebelum menyimpulkan.
+2. Dalam mode tulis, tambahkan kebutuhan pencegahan pesanan ganda bila belum ada. Catat estimasi upaya. Buat kasus dengan ID requirement tersebut dan mapping key unik.
+3. Tambahkan catatan konfigurasi lingkungan lokal tanpa kredensial. Periksa kesiapan di **Environment → Readiness**. Jalankan pengujian melalui **Execution** di desktop.
+4. Tinjau **Execution → Evidence**. Catat hasil manual melalui MCP hanya untuk pengujian nyata yang belum tercatat. Hindari menyalin ulang hasil yang sudah diimpor.
+5. Minta ringkasan defect terbuka dan metrik melalui `probem_closure` dan `probem_list`. Putuskan rilis di desktop. Untuk mengekspor hasil, pilih **Overview → Download report → Execution → Outputs** lalu PDF atau JSON. Periksa pilihan **Redact text** sebelum membagikan dokumen.
+
+MCP tidak menyediakan perintah shell, peluncuran script atau runner, persetujuan baseline, tanda tangan, maupun ekspor bukti. Data yang dibaca dapat diteruskan oleh klien ke penyedia model. Tinjau kebijakan privasi klien dan hindari memasukkan rahasia ke judul, metadata, atau bukti.
+
+## Jika koneksi bermasalah
+
+- **Server tidak muncul**. Periksa jalur executable dan argumen yang terpisah, lalu mulai ulang klien. Jangan arahkan `command` ke Vite atau `cargo run`.
+- **Proyek tidak dapat dibuka**. Pastikan `--project` menunjuk ke folder induk `.probem` yang sudah dibuka di desktop. Setelah proyek dipindahkan, ubah jalur konfigurasi dan mulai ulang server.
+- **Alat tulis tidak tersedia**. Periksa apakah server dimulai dengan `--write`. Biarkan mode baca aktif bila hanya ingin meninjau data.
+- **Perubahan tidak langsung muncul di desktop**. Simpan draf lokal terlebih dahulu. Muat ulang proyek dan periksa versi terkini sebelum melanjutkan pengeditan.

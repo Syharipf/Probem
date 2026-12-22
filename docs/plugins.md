@@ -1,6 +1,6 @@
 # Verifikasi plugin
 
-Tim integrasi menilai setiap tuple engine, versi adapter, format, profil, runtime, OS dan arsitektur secara terpisah. Matriks ini berisi rencana. Seluruh integrasi berstatus belum diverifikasi. Playwright mendokumentasikan reporter JSON dan JUnit. JMeter mendukung hasil CSV dan XML dengan field yang bergantung konfigurasi. [Playwright Reporters](https://playwright.dev/docs/test-reporters), [JMeter Listeners](https://jmeter.apache.org/usermanual/listeners.html)
+Tim integrasi menilai setiap tuple engine, versi adapter, format, profil, runtime, OS dan arsitektur secara terpisah. Matriks ini berisi rencana. Matriks ini membahas verifikasi lintas platform. Untuk profil desktop Linux, lihat [contoh pengujian lokal](local-suites.md) dan [format laporan](workflow.md#execution). Playwright mendokumentasikan reporter JSON dan JUnit. JMeter mendukung hasil CSV dan XML dengan field yang bergantung konfigurasi. [Playwright Reporters](https://playwright.dev/docs/test-reporters), [JMeter Listeners](https://jmeter.apache.org/usermanual/listeners.html)
 
 | Fixture | Format | Impor R1 | Eksekusi terkelola R2 | Pemetaan dan kesenjangan |
 | --- | --- | --- | --- | --- |

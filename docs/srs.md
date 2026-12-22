@@ -1,8 +1,8 @@
 # Spesifikasi kebutuhan perangkat lunak
 
-Gunakan ID ini untuk menghubungkan desain, pengembangan, dan tes penerimaan. FR dan QR di bawah mengatur Axiom. Proyek menyimpan kebutuhan fungsional dan kualitas sistem yang diuji sebagai entitas tersendiri.
+Gunakan ID ini untuk menghubungkan desain, pengembangan, dan tes penerimaan. FR dan QR di bawah mengatur Probem. Proyek menyimpan kebutuhan fungsional dan kualitas sistem yang diuji sebagai entitas tersendiri.
 
-## Kebutuhan fungsional Axiom
+## Kebutuhan fungsional Probem
 
 | ID | Kebutuhan dan kriteria |
 | --- | --- |
@@ -16,7 +16,7 @@ Gunakan ID ini untuk menghubungkan desain, pengembangan, dan tes penerimaan. FR 
 | FR-08 | Cadangkan dan pulihkan proyek beserta bukti. Pada mode web opsional, transfer proyek menjaga satu otoritas tulis dan menolak epoch lama. |
 | FR-09 | Konfigurasikan kriteria kualitas per sistem yang diuji dengan metode, unit, ambang, kondisi, dan keputusan berlaku atau tidak berlaku yang beralasan serta disetujui. |
 
-## Kualitas Axiom
+## Kualitas Probem
 
 Angka berikut adalah target usulan untuk penerimaan. Profil benchmark usulan mencakup 4 vCPU, RAM 8 GiB, SSD lokal, dua proyek aktif, dan 10.000 kasus per proyek.
 

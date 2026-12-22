@@ -1,0 +1,178 @@
+.testPage {
+  container-type: inline-size;
+}
+.testPage .reqEmpty button {
+  background: var(--hover);
+  margin: auto;
+}
+.testPage h2 {
+  font-weight: 570;
+  font-size: 15px;
+  color: var(--bright);
+}
+.testPage p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 6px 0 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.testPage .reqButtons small,
+.testContext,
+.testRow,
+.testRow label,
+.testLine,
+.reviewCounts > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.testPage .reqButtons small {
+  color: #76c8b4;
+  gap: 4px;
+}
+.testContext {
+  padding-block: 13px;
+}
+.testContext .reqPicker {
+  flex: 1;
+  min-width: 0;
+}
+.testContext small {
+  white-space: nowrap;
+}
+.testLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr);
+  gap: clamp(20px, 3cqi, 40px);
+  padding: 23px 0;
+  animation: reveal 0.16s var(--ease);
+}
+.testRow {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+.testRow label {
+  cursor: pointer;
+  color: var(--bright);
+  justify-content: start;
+  flex: 1;
+  align-items: start;
+  gap: 8px;
+}
+.testRow label small {
+  display: block;
+  margin-top: 3px;
+}
+.testRow .reqPicker {
+  flex: 0 0 100px;
+}
+.testPage [data-result="Pass"],
+.testPage [data-result="Testable"] {
+  --result: #76c8b4;
+}
+.testPage [data-result="Blocked"] {
+  --result: #ef8e94;
+}
+.testPage [data-result="NA"] {
+  --result: #b9abd7;
+}
+.testPage .testRow .pickTrigger,
+.testLine b {
+  color: var(--result, var(--muted));
+}
+.testLine b {
+  font-size: 12px;
+  font-weight: 540;
+}
+.reviewSummary {
+  padding-left: clamp(18px, 2.4cqi, 32px);
+  min-width: 0;
+}
+.reviewTrack {
+  display: flex;
+  gap: 4px;
+  margin: 18px 0;
+}
+.reviewTrack i {
+  flex: 1;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--result, #393b42);
+  transition: background 0.18s;
+}
+.reviewCounts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 24px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.reviewCounts b {
+  color: var(--bright);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.reviewSummary label {
+  display: grid;
+  margin: 22px 0;
+  gap: 7px;
+  font-size: 12px;
+}
+.reviewSummary textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+.reviewSummary details {
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.reviewSummary summary {
+  cursor: pointer;
+  padding: 11px 0;
+}
+.reviewSummary summary small {
+  margin-left: auto;
+}
+.reviewSummary summary svg {
+  width: 13px;
+  transition: transform 0.15s;
+}
+.reviewSummary details:not([open]) svg {
+  transform: rotate(-90deg);
+}
+.reviewSummary details[open] p {
+  animation: reveal 160ms var(--ease);
+}
+@container (max-width:690px) {
+  .testLayout {
+    grid-template-columns: 1fr;
+  }
+  .reviewSummary {
+    border: 0;
+    padding: 0;
+  }
+}
+@container (max-width:390px) {
+  .testRow {
+    flex-wrap: wrap;
+  }
+  .testRow label {
+    flex-basis: 100%;
+  }
+  .testRow .reqPicker {
+    margin-left: 32px;
+  }
+  .testContext {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.testBlock {
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--result);
+  overflow-wrap: anywhere;
+}

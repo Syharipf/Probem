@@ -1,0 +1,43 @@
+# Berbagi proyek Probem
+
+Probem desktop membagikan salinan laporan STLC per proyek. Penerima bisa melihat waktu publikasi, versi, progres, hambatan, dan enam tahap pengujian. Perubahan lokal baru terlihat setelah pemilik memilih **Review update → Publish update**. Tombol **Refresh** memuat versi terbaru yang sudah dipublikasikan.
+
+## Akses web dan pembaruan
+
+Setelah migrasi berbagi proyek, jalankan [migrasi Realtime](../supabase/migrations/20261222000200_realtime_signals.sql) satu kali. Periksa publikasi `supabase_realtime` untuk tabel `public.probem_signals`. Hanya revisi milik pengguna yang dapat dibaca. Saat sinyal diterima, aplikasi memuat ulang data melalui RPC yang memeriksa hak akses.
+
+Untuk web, isi `.env.local` dengan `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`. Jalankan `bun run web`, lalu buka [Shared projects](http://127.0.0.1:4173/?shared). Tambahkan URL itu ke Redirect URLs di Supabase. Web memakai sesi per tab. Browser menerima perubahan lewat WebSocket dan memeriksa revisi tiap 30 detik. Desktop memeriksa revisi tiap lima detik saat panel berbagi terbuka.
+
+Untuk akses perangkat lain, gunakan hosting HTTPS dengan isi folder `dist/` saja dan daftarkan URL HTTPS tujuan dengan akhiran `/?shared`. Terapkan header keamanan seperti pada `vite.config.ts` di hosting. Jangan publikasikan server pengembangan, folder repositori, atau database lokal.
+
+## Penyiapan Supabase
+
+1. Terapkan [migrasi akses proyek](../supabase/migrations/20261222000100_project_sharing.sql) satu kali di proyek Supabase khusus Probem. Skrip pengujian lokal tersedia melalui `bash supabase/tests/sharing.sh` dengan PostgreSQL terpasang.
+2. Aktifkan [email dan kata sandi](https://supabase.com/docs/guides/auth/passwords) serta konfirmasi email. Atur Site URL untuk halaman tujuan setelah verifikasi. Setelah mengonfirmasi, pengguna kembali ke Probem untuk masuk.
+3. Untuk [Google OAuth](https://supabase.com/docs/guides/auth/social-login/auth-google), daftarkan callback yang ditampilkan oleh Supabase pada klien OAuth Google. Masukkan Client ID dan Client Secret di pengaturan provider Google di Supabase.
+4. Tambahkan `http://127.0.0.1:42873/auth/callback` ke [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) Supabase. Probem menjalankan browser sistem dan menunggu callback pada alamat loopback ini selama maksimal 150 detik.
+5. Tetapkan dua variabel publik di lingkungan build sebelum menjalankan desktop. Ganti placeholder berikut dengan nilai dari proyek tersebut.
+
+```sh
+export PROBEM_SUPABASE_URL="https://PROJECT_REF.supabase.co"
+export PROBEM_SUPABASE_PUBLISHABLE_KEY="sb_publishable_..."
+bun run tauri dev
+```
+
+Jangan memasukkan service role, secret key, kata sandi database, atau Google client secret ke aplikasi. Sesi cloud disimpan di memori hingga kedaluwarsa atau aplikasi ditutup. Masuk ulang jika diperlukan. Tanpa konfigurasi, proyek lokal tetap dapat digunakan.
+
+## Mengundang anggota
+
+Di menu akun kanan atas, pilih **Sign in**. Masuk menggunakan Google atau email yang terverifikasi. Dari folder aktif, gunakan **Team access → Invite member**. Untuk proyek lokal dengan login, publikasi dari UI tersedia bagi QA Lead. Periksa nama proyek dan pratinjau laporan sebelum memilih **Publish as owner**. Judul disembunyikan secara bawaan. Lampiran, skrip, bukti mentah, dan file sumber tetap lokal.
+
+Pilih alamat email dan peran anggota. Undangan muncul di aplikasi tanpa pengiriman email undangan. Penerima masuk dengan alamat tersebut, membuka **Shared with me → Invitations**, lalu memilih **Accept** atau **Decline**. Tautan folder dengan proyek cloud disimpan di perangkat pemilik per akun.
+
+| Peran cloud | Hak tambahan setelah membaca laporan |
+|---|---|
+| Owner | Memperbarui laporan, mengelola undangan, mencabut akses, menulis semua jenis catatan, menghentikan pembagian |
+| QA Lead | Menulis catatan tinjauan |
+| Tester | Menulis catatan pengujian |
+| Developer | Menulis catatan perbaikan |
+| Viewer (PM / PO) | Hanya membaca |
+
+Catatan dapat dibaca semua anggota. Hindari kredensial dan informasi sensitif. **Stop sharing** menghapus salinan cloud beserta keanggotaan dan catatan. Hak cloud terpisah dari akun folder lokal dan [token MCP](mcp.md).

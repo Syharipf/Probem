@@ -1,0 +1,44 @@
+.execPage.mcpSetup {
+  max-width: 940px;
+}
+.mcpSetup .reqHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.mcpSetup .reqHeader h2 {
+  margin: 0 auto 0 0;
+}
+.mcpSetup [role="status"],
+.mcpSetup section p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mcpSetup pre {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  border-radius: 7px;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  line-height: 1.6;
+}
+.mcpSetup .mcpWrite {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-block: 12px;
+}
+.mcpTokenActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 14px;
+}
+.mcpSetup section [role="alert"] {
+  color: #f1a095;
+}

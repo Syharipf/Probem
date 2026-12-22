@@ -1,0 +1,223 @@
+.stageGroup {
+  position: relative;
+}
+.tree .stageGroup > .disclosure {
+  width: calc(100% - 34px);
+}
+.tree .stageExport {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.stageExport svg {
+  width: 15px;
+  height: 15px;
+}
+.stageExport:hover svg {
+  color: var(--accent);
+}
+.reportActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.reportActions button:first-child {
+  border: 1px solid var(--border);
+}
+.stageDownloads {
+  background: var(--canvas);
+  color: var(--text);
+  width: min(660px, 94vw);
+  max-height: 90vh;
+  border: 1px solid #404148;
+  border-radius: 13px;
+  box-shadow: 0 16px 60px #0006;
+  padding: 0;
+  font-size: 12px;
+}
+.stageDownloads::backdrop {
+  background: #08090baf;
+}
+.stageDownloadBody {
+  padding: 24px;
+  container-type: inline-size;
+}
+.stageDownloads header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  overflow-wrap: anywhere;
+}
+.stageDownloads h2 {
+  font-size: 18px;
+  color: var(--bright);
+  margin-bottom: 4px;
+}
+.stageDownloads small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.stageDownloads .stageDownloadFields {
+  margin-bottom: 20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stageDownloads[open] {
+    animation: reveal 165ms var(--ease);
+  }
+}
+.stageDownloadFields,
+.stageDownloadActions,
+.stageDownloads fieldset,
+.reqPage .stageDownloads label,
+.stageDownloads ul {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+}
+.stageDownloadFields {
+  align-items: flex-end;
+}
+.stageDownloadFields > div {
+  flex: 1 1 165px;
+  min-width: 0;
+}
+.stageDownloadFields .reqPicker {
+  margin-top: 6px;
+}
+.stageDownloads fieldset {
+  padding: 0;
+  border: none;
+  margin: 0;
+  gap: 12px;
+}
+.stageDownloads legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.reqPage .stageDownloads label {
+  flex-wrap: nowrap;
+  gap: 7px;
+  cursor: pointer;
+  min-height: 33px;
+}
+.stageDownloads input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.stageDownloads ul {
+  margin: 14px 0;
+  padding: 12px 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+  gap: 6px 16px;
+}
+.stageDownloads li::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+  margin: 0 8px 2px 1px;
+}
+.stageDownloadActions button {
+  margin-left: auto;
+}
+.stageDownloads p,
+.stageDownloads [role="status"]:not(:empty) {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+.stageDownloads p[role="alert"] {
+  color: #f1a095;
+}
+@container (max-width:600px) {
+  .stageDownloadFields > div {
+    flex-basis: 100%;
+  }
+  .stageDownloadActions small {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+.stageDownloads .stageCheck {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding: 4px 0;
+}
+.stageCheck span:last-child {
+  color: var(--muted);
+}
+.reqPage .stageDownloads input[type="radio"] {
+  appearance: none;
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  padding: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+.reqPage .stageDownloads input[type="radio"]:checked {
+  border-color: var(--accent);
+  background: var(--accent) content-box;
+}
+.reqPage .stageDownloads label:has(input[type="radio"]:checked) {
+  color: var(--accent);
+  font-weight: 600;
+}
+.stageDownloads[data-preview="true"] {
+  width: min(900px, 94vw);
+}
+.stageDownloads[data-preview="true"] header {
+  margin-bottom: 12px;
+}
+.reportViewport {
+  height: clamp(160px, 90dvh - 240px, 900px);
+  overflow: auto;
+  margin: 0;
+  padding: 14px;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  user-select: text;
+  font: 13px/1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reportViewport canvas {
+  display: block;
+  margin: auto;
+  width: 100%;
+  min-width: 520px;
+}
+.pdfPages,
+.reportPreviewActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.pdfPages {
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.reportPreviewActions {
+  justify-content: space-between;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+@container (max-width: 440px) {
+  .reportPreviewActions small {
+    order: 1;
+    flex-basis: 100%;
+  }
+}

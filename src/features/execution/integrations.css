@@ -1,0 +1,90 @@
+.integrationSettings {
+  max-width: 940px;
+}
+.integrationProfile .reqHeader h2 {
+  margin: 0;
+}
+.integrationProfile .reqHeader {
+  margin: 0 0 9px;
+}
+.integrationProfile form {
+  border: 0;
+  padding: 10px 0 0;
+}
+.integrationProfile input {
+  padding: 9px 12px;
+  min-width: 0;
+  width: 100%;
+  font-family: monospace;
+}
+.runnerInfo,
+.integrationProfile .reqHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.integrationProfile p,
+.runnerInfo,
+.runnerPin {
+  color: var(--muted);
+  font-size: 12px;
+}
+.runnerPin code {
+  color: var(--text);
+  user-select: all;
+}
+.runnerLog {
+  list-style: none;
+  margin: 10px 0;
+  padding: 12px 16px;
+  background: var(--sidebar);
+  border-radius: 6px;
+  line-height: 1.8;
+  font-family: monospace;
+}
+.runnerLog li:last-child {
+  color: var(--bright);
+}
+.integrationProfile [role="alert"] {
+  color: #f1a095;
+}
+.integrationProfile footer,
+.localRun footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.integrationProfile footer small,
+.localRun footer small {
+  margin-right: auto;
+  color: var(--muted);
+}
+.imageChoice {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--bright);
+  margin-bottom: 14px;
+}
+.imageChoice .pickTrigger {
+  width: 100%;
+  min-width: 0;
+}
+.integrationSettings .reqHeader {
+  align-items: center;
+}
+.integrationSettings .reqHeader h2 {
+  margin: 0;
+}
+.integrationSettings > .reqHeader {
+  margin: 25px 0 10px;
+}
+
+.integrationSettings > .imageChoice {
+  max-width: 360px;
+  margin: 18px 0;
+}

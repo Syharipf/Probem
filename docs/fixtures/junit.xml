@@ -1,0 +1,5 @@
+<testsuites tests="1">
+  <testsuite name="cart" tests="1">
+    <testcase classname="cart.spec.ts" name="Checkout"/>
+  </testsuite>
+</testsuites>

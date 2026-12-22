@@ -1,0 +1,62 @@
+.reqDescription {
+  margin-block: 15px;
+  min-width: 0;
+  font-size: 12px;
+}
+.reqDescription .mdBox {
+  margin-top: 5px;
+  border: 1px solid #393b42;
+  border-radius: 6px;
+  background: var(--canvas);
+}
+.reqDescription .mdBox:focus-within {
+  border-color: var(--accent);
+}
+.reqDescription .mdTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  padding: 3px 5px;
+}
+.reqDescription .mdTools button {
+  justify-content: center;
+  min-height: 25px;
+  width: 27px;
+  padding: 0;
+  color: var(--muted);
+}
+.reqDescription .mdTools button:last-child {
+  margin-left: auto;
+}
+.reqDescription .mdTools button:enabled:hover {
+  color: var(--bright);
+  background: #34363d;
+}
+.reqPage .reqDescription .mdBox textarea,
+.reqPage .reqDescription .mdBox textarea:focus-visible {
+  display: block;
+  outline: none;
+  border: 0;
+  line-height: 1.55;
+}
+.reqDescription .mdPreview {
+  padding: 7px 9px;
+  min-height: calc(6.2em + 14px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  color: var(--bright);
+}
+.reqDescription .mdPreview div {
+  min-height: 1.55em;
+}
+.reqDescription .mdPreview code {
+  background: var(--hover);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.reqDescription .mdPreview u {
+  color: var(--accent);
+}

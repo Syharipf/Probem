@@ -1,0 +1,445 @@
+.probemHome,
+.projectOverview {
+  animation: reveal 180ms var(--ease);
+  container-type: inline-size;
+}
+.probemHome {
+  padding: 22px clamp(15px, 2.5vw, 38px);
+}
+.homeIntro,
+.homeActions,
+.resumeList button,
+.ovStats button > div,
+.ovLine,
+.ovLegend,
+.ovLegend div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.homeIntro {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.probemHome h1 {
+  font-size: 22px;
+  margin: 0;
+}
+.probemHome small,
+.probemHome p {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.probemHome h2 small {
+  margin-left: 8px;
+}
+.resumeList button small {
+  min-width: 52px;
+  text-align: right;
+}
+.homeActions {
+  flex-wrap: wrap;
+}
+.homeActions button {
+  padding: 0 15px;
+  min-height: 33px;
+  font-size: 12px;
+  gap: 10px;
+}
+.homeActions .homeOpen {
+  background: var(--accent);
+  font-weight: 620;
+  color: #241e16;
+}
+.homeActions .homeOpen:hover:enabled {
+  background: #f4d197;
+  color: #161719;
+}
+.resumeList {
+  border-top: 1px solid var(--border);
+  margin-top: 23px;
+  padding-top: 20px;
+}
+.resumeList h2,
+.projectOverview h2 {
+  font-size: 15px;
+  color: var(--bright);
+  margin: 0 0 10px;
+  font-weight: 590;
+}
+.resumeList button {
+  width: 100%;
+  padding: 10px 0;
+  gap: 14px;
+}
+.resumeList strong,
+.ovLine strong {
+  font-weight: 520;
+  color: var(--bright);
+}
+.resumeList span,
+.resumeList svg,
+.ovMeta,
+.projectOverview p,
+.ovLine span,
+.projectOverview summary,
+.ovLine svg,
+.ovStats svg {
+  color: var(--muted);
+}
+.resumeList span,
+.ovLine span {
+  margin-left: auto;
+  text-align: right;
+}
+.ovMeta {
+  margin-top: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.projectOverview .releaseLink {
+  border: 1px solid #383a40;
+}
+.projectOverview {
+  --ov-gap: clamp(12px, 1.5cqw, 18px);
+}
+.projectOverview .ovCard {
+  min-width: 0;
+  background: #1e1f23;
+  border: 1px solid #303238;
+  border-radius: 10px;
+  padding: clamp(14px, 2cqw, 22px);
+  overflow-wrap: anywhere;
+}
+.ovStats,
+.firstTest {
+  margin-top: 20px;
+}
+.ovStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ov-gap);
+}
+.reqPage .ovStats button {
+  display: grid;
+  text-align: left;
+  align-content: space-between;
+  gap: 8px;
+  justify-content: stretch;
+  white-space: normal;
+}
+.ovStats button:enabled:hover {
+  border-color: #494c54;
+  background: var(--hover);
+}
+.ovStats button:enabled:hover svg {
+  color: var(--accent);
+}
+.ovStats button > div {
+  justify-content: space-between;
+}
+.ovStats strong {
+  font-size: 30px;
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+  color: var(--bright);
+}
+.ovStats progress {
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  border-radius: 3px;
+  overflow: hidden;
+  accent-color: var(--accent);
+}
+.ovStats progress::-webkit-progress-bar {
+  background: #35373d;
+}
+.ovStats progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.ovColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: var(--ov-gap);
+  margin-top: var(--ov-gap);
+}
+.ovStack {
+  display: grid;
+  gap: var(--ov-gap);
+  align-content: start;
+  min-width: 0;
+}
+.ovCard > :is(.ovLine, .ovStage, .ovType):last-child {
+  border-bottom: 0;
+}
+.ovCard > p:last-child {
+  margin-bottom: 0;
+}
+.reqPage .ovLine {
+  white-space: normal;
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  min-height: 46px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.ovLine small {
+  flex: none;
+}
+.ovLine span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ovColumns details {
+  margin: 12px 0;
+}
+.ovColumns summary {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 6px 4px;
+}
+.ovBar {
+  height: 9px;
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 3px;
+  margin: 20px 0;
+}
+.projectOverview i[data-kind] {
+  background: #53565e;
+}
+.projectOverview i[data-kind="pass"] {
+  background: #8fcead;
+}
+.projectOverview i[data-kind="fail"] {
+  background: #e58f81;
+}
+.projectOverview i[data-kind="blocked"] {
+  background: var(--accent);
+}
+.projectOverview i[data-kind="skipped"] {
+  background: #b2b4c1;
+}
+.ovLegend {
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.ovLegend div {
+  gap: 6px;
+}
+.ovLegend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.projectOverview .ovLink {
+  margin-top: 15px;
+  color: var(--accent);
+  padding-left: 4px;
+}
+@container (max-width:720px) {
+  .ovColumns {
+    grid-template-columns: 1fr;
+  }
+
+  .ovStats svg {
+    display: none;
+  }
+}
+@container (max-width:480px) {
+  .ovStats {
+    grid-template-columns: 1fr;
+  }
+  .ovStats button > div {
+    font-size: 13px;
+  }
+  .ovStats strong {
+    font-size: 22px;
+  }
+  .resumeList strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.resumeProject {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.resumeProject > button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.resumeProject button.icon {
+  width: 32px;
+}
+.ovSection {
+  margin-top: var(--ov-gap);
+  font-variant-numeric: tabular-nums;
+}
+.ovColumns details.ovStage {
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+.reqPage .ovStage summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  gap: 12px;
+  padding: 7px 4px;
+}
+.ovStage summary::-webkit-details-marker {
+  display: none;
+}
+.ovStage summary strong {
+  color: var(--bright);
+  font-weight: 520;
+}
+.ovStage summary span {
+  white-space: normal;
+  text-align: right;
+  margin-left: auto;
+}
+.ovStage summary:hover {
+  background: var(--hover);
+}
+.ovStage summary svg {
+  width: 14px;
+  transition: transform 160ms var(--ease);
+}
+.ovStage[open] summary svg {
+  transform: rotate(90deg);
+}
+.reqPage .ovStage .ovLine {
+  min-height: 35px;
+  padding-left: 14px;
+  background: var(--sidebar);
+  border: none;
+  animation: reveal 155ms var(--ease);
+}
+.reqPage .ovStage .ovLine:hover {
+  background: var(--hover);
+}
+.ovSection small[data-late="true"] {
+  color: #f1a095;
+}
+.ovSection h2 {
+  margin: 0 0 13px;
+}
+.ovSection .reqHeader h2 {
+  margin: 0;
+}
+.ovTrend .reqButtons {
+  gap: 1px;
+  background: var(--sidebar);
+  padding: 2px;
+  border-radius: 6px;
+}
+.ovTrend .reqButtons button {
+  min-height: 26px;
+  color: var(--muted);
+}
+.ovTrend button[aria-pressed="true"] {
+  color: var(--bright);
+  background: #34363b;
+}
+.ovTrend .ovLegend {
+  margin-top: 9px;
+}
+.ovTrend .ovLegend button {
+  gap: 6px;
+  padding: 0 5px;
+}
+.projectOverview i[data-kind="attempts"] {
+  background: var(--accent);
+}
+.ovPlot {
+  display: flex;
+  height: 115px;
+  margin: 12px 0 32px;
+  border-bottom: 1px solid #46484e;
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 calc(25% - 1px),
+    var(--border) calc(25% - 1px) 25%
+  );
+}
+.ovDay {
+  position: relative;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.ovPlot .ovDay button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  max-width: 21px;
+  border-radius: 2px;
+}
+.ovDay i {
+  width: calc(100% - 1px);
+  border-radius: 2px 2px 0 0;
+  transition: height 165ms var(--ease);
+}
+.ovDay small {
+  white-space: nowrap;
+  position: absolute;
+  top: calc(100% + 4px);
+  font-size: 11px;
+}
+.ovDay:first-child small {
+  left: 0;
+}
+.ovDay:last-child small {
+  right: 0;
+}
+.projectOverview .ovType {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, minmax(40px, 14%));
+  text-align: right;
+  gap: 5px;
+  align-items: center;
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.ovType span:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.ovType b {
+  font-weight: 520;
+  color: var(--bright);
+}
+.ovType + small {
+  display: block;
+  margin-top: 9px;
+}
+.ovSection .ovLine {
+  overflow-wrap: anywhere;
+}
+@container (max-width:480px) {
+  .ovSection .ovLine span {
+    max-width: 45%;
+  }
+  .ovTrend .ovLegend {
+    gap: 4px;
+  }
+  .ovSection .ovLine {
+    flex-wrap: wrap;
+  }
+}

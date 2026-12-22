@@ -1,0 +1,109 @@
+.execPage {
+  animation: reveal 165ms var(--ease);
+  container-type: inline-size;
+  max-width: 1180px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.execPage h2 {
+  font-weight: 600;
+  font-size: 15px;
+  margin: 24px 0 12px;
+  color: var(--bright);
+}
+.execPage p {
+  white-space: pre-wrap;
+  line-height: 1.65;
+  max-width: 90ch;
+}
+.execPage form,
+.execPage details {
+  padding-block: 18px;
+  border-block: 1px solid var(--border);
+}
+.execPage details + details {
+  border-top: 0;
+}
+.execPage summary {
+  cursor: pointer;
+  color: var(--bright);
+}
+.execPage summary strong {
+  flex: none;
+  min-width: 85px;
+  text-transform: capitalize;
+  color: var(--muted);
+}
+.execPage summary small {
+  display: block;
+  margin-top: 3px;
+}
+.execPage [data-outcome="pass"] {
+  color: #94d8bb;
+}
+.execPage [data-outcome="fail"] {
+  color: #f1a095;
+}
+.execPage [data-outcome="blocked"] {
+  color: var(--accent);
+}
+.execPage .execPair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 18px;
+  margin-bottom: 16px;
+}
+.execPage .execPair > div,
+.reqPage .execPage form label {
+  font-size: 12px;
+  color: var(--bright);
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.reqPage
+  .execPage
+  .execPair
+  :is(input:not([type="checkbox"], [role="combobox"]), button.pickTrigger) {
+  height: 36px;
+  padding-inline: 12px;
+}
+.reqPage .execPage form label.execCheck {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  font-size: 13px;
+}
+.execPage textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+.execPage .execContext {
+  padding: 12px 16px;
+  background: var(--sidebar);
+  margin-bottom: 18px;
+  border-radius: 6px;
+}
+.execPage .execContext p {
+  margin: 6px 0;
+}
+.reqPage .execPage footer {
+  margin-top: 15px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.execPage footer small {
+  margin-right: auto;
+}
+.execPage .reqToolbar {
+  flex-wrap: wrap;
+}
+.execPage .reqToolbar .reqPicker {
+  min-width: 150px;
+}
+@container (max-width:590px) {
+  .execPage .execPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

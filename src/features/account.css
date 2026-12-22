@@ -1,0 +1,168 @@
+.accountSlot {
+  margin-left: auto;
+  flex: none;
+}
+.accountMenu {
+  position: relative;
+}
+.accountTrigger {
+  padding: 4px 5px;
+  gap: 6px;
+}
+.profileAvatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 12px;
+  color: #1d1c21;
+  font-weight: 650;
+}
+.accountPopup,
+.accountDialog {
+  background: #202125;
+  border: 1px solid #383a41;
+  box-shadow: 0 14px 44px #0006;
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.accountPopup {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 6px;
+  width: min(268px, calc(100vw - 30px));
+  max-height: calc(100dvh - 65px);
+  overflow: auto;
+}
+.accountIdentity {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.accountPopup .accountIdentity {
+  padding: 10px 8px 14px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+}
+.accountIdentity strong {
+  color: var(--bright);
+  font-weight: 580;
+}
+.accountIdentity .profileAvatar {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+}
+.accountPopup small,
+.accountDialog small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.accountPopup > button {
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+}
+.accountPopup > button svg {
+  color: var(--muted);
+  width: 16px;
+}
+.accountPopup > small {
+  padding: 8px;
+}
+.accountDialog {
+  width: min(410px, 94vw);
+  padding: 22px;
+}
+.accountDialog::backdrop {
+  background: #090a0db8;
+}
+.accountDialog header,
+.accountDialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.accountDialog h2 {
+  font-size: 17px;
+  color: var(--bright);
+}
+.accountDialog form {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.accountDialog form label {
+  display: grid;
+  gap: 6px;
+}
+.accountDialog input {
+  font: inherit;
+  background: var(--canvas);
+  color: var(--bright);
+  border: 1px solid #41434b;
+  border-radius: 7px;
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+}
+.accountDialog fieldset {
+  border: 0;
+  padding: 0;
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+}
+.accountDialog legend {
+  margin-bottom: 9px;
+  padding: 0;
+}
+.accountDialog fieldset button {
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
+  justify-content: center;
+  color: #18191d;
+  border-radius: 50%;
+  padding: 0;
+}
+.accountDialog footer {
+  justify-content: flex-end;
+}
+.accountDialog footer button {
+  min-height: 34px;
+}
+.accountDialog footer .primary {
+  background: var(--accent);
+  color: #211b14;
+  font-weight: 600;
+}
+.accountDialog [role="alert"] {
+  color: #ef8e94;
+}
+.accountDialog [role="alert"] {
+  white-space: normal;
+}
+@media (max-width: 570px) {
+  .breadcrumb {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .accountTrigger svg {
+    display: none;
+  }
+  .accountPopup {
+    position: fixed;
+    top: 51px;
+    right: 8px;
+  }
+}

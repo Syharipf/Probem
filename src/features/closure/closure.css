@@ -1,0 +1,93 @@
+.closePage {
+  animation: reveal 165ms var(--ease);
+  max-width: 1060px;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.closePage h2 {
+  font-size: 15px;
+  margin: 24px 0 12px;
+  color: var(--bright);
+}
+.closePage p {
+  color: var(--muted);
+  max-width: 80ch;
+}
+.closePage .reqButtons {
+  margin-block: 12px;
+}
+.closeRow,
+.closeTools,
+.closeRatio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 0;
+
+  flex-wrap: wrap;
+}
+.closeRow > div:first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.closeRow small {
+  display: block;
+}
+.closePage [data-outcome] {
+  color: var(--accent);
+}
+.closePage [data-outcome="Go"] {
+  color: #94d8bb;
+}
+.closePage [data-outcome="No-go"] {
+  color: #f1a095;
+}
+.closeRow strong[data-outcome] {
+  font-size: 20px;
+}
+.closeTools .reqPicker {
+  width: min(100%, 300px);
+}
+.closeTools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.closeForm {
+  max-width: 620px;
+  display: grid;
+  gap: 12px;
+}
+.closeForm textarea {
+  resize: vertical;
+}
+.closeRatio {
+  display: grid;
+  grid-template-columns: minmax(110px, 190px) minmax(50px, 1fr) 90px 52px;
+  font-variant-numeric: tabular-nums;
+}
+.closeRatio progress {
+  accent-color: var(--accent);
+  width: 100%;
+  height: 10px;
+}
+.closeRatio span {
+  white-space: normal;
+}
+.closeRatio :is(small, strong) {
+  text-align: right;
+}
+@container (max-width:480px) {
+  .closeRatio {
+    grid-template-columns: 1fr auto auto;
+  }
+  .closeRatio progress {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+}
+.closeRow + .closeRow,
+.closeRatio + .closeRatio {
+  border-top: 1px solid var(--border);
+}

@@ -1,0 +1,168 @@
+.reqPicker {
+  min-width: 0;
+  font-size: 12px;
+}
+.reqPage button.pickTrigger {
+  height: 33px;
+  gap: 7px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 9px;
+  background: #1c1d21;
+  color: var(--bright);
+  border: 1px solid #393b42;
+  border-radius: 6px;
+  transition:
+    background 0.13s,
+    border-color 0.13s;
+}
+.reqPage .pickTrigger:enabled:hover {
+  border-color: #51545c;
+  background: #27292e;
+}
+.reqPage .pickTrigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: #242528;
+}
+.pickTrigger > span,
+.pickList span {
+  flex: 1;
+  text-align: left;
+}
+.pickTrigger svg:last-child {
+  width: 13px;
+  color: var(--muted);
+  transition: transform 0.16s var(--ease);
+}
+.pickTrigger[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.pickMenu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  outline: 0;
+  background: #242529;
+  border: 1px solid #41434a;
+  border-radius: 9px;
+  box-shadow:
+    0 12px 32px #0006,
+    0 2px 6px #0003;
+  padding: 4px;
+  animation: reveal 0.14s var(--ease);
+}
+.pickList {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pickList [role="option"],
+.pickSearch {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 7px 9px;
+  min-height: 32px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.pickList [data-active="true"] {
+  background: #36383e;
+  color: #fff;
+}
+.pickList .lucide-check {
+  color: var(--accent);
+  width: 14px;
+}
+.pickList p {
+  margin: 10px;
+  color: var(--muted);
+}
+.pickSearch {
+  border-bottom: 1px solid #3b3c41;
+  border-radius: 0;
+  margin-bottom: 4px;
+  color: var(--muted);
+  padding: 4px var(--search-inset);
+  gap: 12px;
+}
+.reqPage .pickSearch input[role="combobox"] {
+  padding: 6px 0;
+  background: none;
+  border: none;
+  outline: none;
+}
+.reqPage .pickSearch button {
+  padding: 0;
+}
+.reqPicker .reqStatus:before {
+  margin: 0;
+  vertical-align: 2px;
+  width: 7px;
+  height: 7px;
+}
+[data-status="Deferred"] {
+  color: #bb9bdc;
+}
+[data-priority="Medium"] {
+  color: #92b8da;
+}
+[data-priority="Low"] {
+  color: #86bcb1;
+}
+.pickField {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+  font-size: 12px;
+  min-width: 0;
+}
+.pickField .pickTrigger {
+  background: var(--canvas);
+}
+.reqMore {
+  border-top: 1px solid #34353a;
+  padding-top: 15px;
+}
+.reqMore summary {
+  font-weight: 550;
+  cursor: pointer;
+}
+.reqMore summary svg {
+  transition: transform 0.15s;
+}
+.reqMore:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.reqMore[open] summary {
+  margin-bottom: 13px;
+}
+.reqMore[open] .propertyGrid {
+  animation: reveal 0.16s var(--ease);
+}
+.reqMore .pickField {
+  grid-column: 1/-1;
+}
+.reqMore .pickField:first-child {
+  grid-column: auto;
+}
+.pickChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.reqPage .pickChips button {
+  max-width: 100%;
+  min-height: 24px;
+  background: #303238;
+  padding-inline: 8px;
+  animation: reveal 0.15s var(--ease);
+}
+.pickChips button svg {
+  width: 12px;
+}
+.reqDates {
+  margin-top: 16px;
+  display: grid;
+  gap: 3px;
+}

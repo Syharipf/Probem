@@ -1,0 +1,73 @@
+.scopePage {
+  animation: reveal 165ms var(--ease);
+  container-type: inline-size;
+}
+.scopeLayout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.reqPage .scopeNotes label {
+  display: block;
+  margin-bottom: 19px;
+  color: var(--bright);
+  font-weight: 500;
+}
+.reqPage .scopeNotes textarea {
+  display: block;
+  resize: vertical;
+  margin-top: 7px;
+  min-height: 76px;
+  background: var(--sidebar);
+  font-weight: 400;
+  padding: 10px 12px;
+}
+.scopeLinks {
+  min-width: 0;
+}
+.scopeLinks progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  margin: 12px 0 18px;
+  accent-color: var(--accent);
+}
+.scopeLinks progress::-webkit-progress-bar {
+  background: var(--border);
+}
+.scopeLinks progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 180ms var(--ease);
+}
+.scopeLinks p {
+  color: var(--muted);
+}
+.reqPage .scopeLinks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 5px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 140ms;
+}
+.scopeLinks label:hover {
+  background: var(--hover);
+}
+.scopeLinks label span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.scopeLinks label small {
+  flex: none;
+}
+.scopeLinks label:has(:checked) small {
+  color: var(--accent);
+}
+@container (max-width:680px) {
+  .scopeLayout {
+    grid-template-columns: 1fr;
+  }
+}

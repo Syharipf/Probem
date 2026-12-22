@@ -1,0 +1,133 @@
+.planPage {
+  animation: reveal 165ms var(--ease);
+  container-type: inline-size;
+}
+.planPage > p {
+  max-width: 80ch;
+  color: var(--muted);
+}
+.planPage h2 {
+  font-size: 14px;
+  margin-top: 30px;
+}
+.planStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+  font-variant-numeric: tabular-nums;
+  color: var(--bright);
+  margin: 18px 0;
+}
+.planPage .planSearch {
+  max-width: 360px;
+  margin-bottom: 12px;
+}
+.reqPage button.planLine {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 1fr auto 16px;
+  gap: 16px;
+  min-height: 50px;
+  padding: 12px 9px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+.planLine > span:first-child {
+  white-space: normal;
+}
+.planLine strong {
+  color: var(--bright);
+  font-weight: 550;
+  font-size: 13px;
+}
+.planLine small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.planLine [data-result] {
+  max-width: 24cqw;
+}
+.planLine :is([data-result="Blocked"], [data-result="Not met"]),
+.planPage .planDelete,
+.planPage p[role="alert"] {
+  color: #f1a095;
+}
+.planLine
+  :is([data-result="Met"], [data-result="Done"], [data-result="Accepted"]) {
+  color: #94d8bb;
+}
+.planEmpty {
+  margin: 0;
+  padding: 20px 14px;
+}
+.planTrack,
+.planTrack i {
+  display: block;
+  height: 4px;
+  background: var(--border);
+  border-radius: 3px;
+}
+.planTrack {
+  margin-top: 10px;
+}
+.planTrack i {
+  background: var(--accent);
+  min-width: 3px;
+}
+.planEdit {
+  animation: reveal 165ms var(--ease);
+  max-width: 980px;
+  margin-top: 22px;
+}
+.planFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px 22px;
+}
+.reqPage .planFields label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--bright);
+  margin-bottom: 6px;
+}
+.planFields label span {
+  color: var(--accent);
+}
+.reqPage .planFields :is(input:not([type="checkbox"], [type="search"]), button.pickTrigger) {
+  height: 36px;
+  padding-inline: 12px;
+}
+.planFields small {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.planFields textarea {
+  resize: vertical;
+}
+.planWide {
+  grid-column: 1/-1;
+}
+.planEdit footer {
+  border-top: 1px solid var(--border);
+  margin-top: 22px;
+  padding: 14px 0 30px;
+  flex-wrap: wrap;
+}
+.planEdit footer small {
+  margin-right: auto;
+}
+@container (max-width:560px) {
+  .planFields {
+    grid-template-columns: 1fr;
+  }
+  .planEdit footer small {
+    width: 100%;
+  }
+}

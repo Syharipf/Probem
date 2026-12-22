@@ -1,0 +1,10 @@
+<testResults version="1.2">
+  <httpSample ts="1700000000000" t="100" lb="Catalog" s="true">
+    <sample ts="1700000000000" t="20" lb="child" s="true"/>
+  </httpSample>
+  <httpSample ts="1700000001000" t="120" lb="Catalog" s="true"/>
+  <httpSample ts="1700000002000" t="150" lb="Catalog" s="true"/>
+  <httpSample ts="1700000003000" t="220" lb="Catalog" s="true"/>
+  <httpSample ts="1700000004000" t="400" lb="Catalog" s="true"/>
+  <!-- end -->
+</testResults>

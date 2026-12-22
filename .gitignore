@@ -1,0 +1,36 @@
+node_modules/
+/dist/
+/src-tauri/target/
+/src-tauri/gen/
+
+# Local workspaces, database journals and test output
+.probem/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+/coverage/
+/playwright-report/
+/test-results/
+
+# Machine-specific settings and credentials
+/.cargo/config.toml
+/.cargo/config
+.env
+.env.*
+!.env.example
+!.env.*.example
+.mcp.json
+*.key
+*.pem
+*.p12
+*.pfx
+/supabase/.temp/
+/supabase/.branches/
+
+.wrangler/
+.dev.vars
+.dev.vars.*

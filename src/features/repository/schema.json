@@ -1,0 +1,170 @@
+{
+  "Scenarios": {
+    "section": "scenarios",
+    "noun": "scenario",
+    "title": "Scenario",
+    "notes": "User journey & expected outcome",
+    "value": "Preconditions",
+    "cases": true,
+    "statuses": [
+      "Draft",
+      "Ready",
+      "Retired"
+    ],
+    "description": "Describe a behavior and link it to the requirements and tests that exercise it."
+  },
+  "Test Cases": {
+    "section": "caseDetails",
+    "noun": "test case",
+    "title": "Test case title",
+    "notes": "Test steps",
+    "value": "Preconditions",
+    "description": "Create a requirement-linked test or open an existing case to maintain its procedure."
+  },
+  "Test Suites": {
+    "section": "suites",
+    "noun": "suite",
+    "title": "Suite name",
+    "notes": "Purpose & selection criteria",
+    "statuses": [
+      "Smoke",
+      "Regression",
+      "Integration",
+      "Acceptance",
+      "Custom"
+    ],
+    "cases": true,
+    "description": "Group test cases for repeatable checks. Results remain attached to individual cases."
+  },
+  "Test Data": {
+    "section": "datasets",
+    "noun": "dataset",
+    "title": "Dataset name",
+    "notes": "Setup, expected values & cleanup",
+    "reference": "Fixture or generator reference",
+    "value": "Data classification",
+    "statuses": [
+      "Draft",
+      "Ready",
+      "Retired"
+    ],
+    "description": "Document synthetic or masked fixtures and reset instructions. Do not enter personal data or secrets."
+  },
+  "Automation Scripts": {
+    "section": "scripts",
+    "noun": "script",
+    "title": "Script name",
+    "notes": "Purpose & setup",
+    "reference": "Source path or repository reference",
+    "statuses": [
+      "Playwright",
+      "Cypress",
+      "Selenium",
+      "Newman",
+      "JMeter",
+      "k6",
+      "Lighthouse",
+      "axe-core",
+      "Other"
+    ],
+    "cases": true,
+    "description": "Track source references and test mappings. Execution uses approved desktop profiles only."
+  },
+  "Configuration": {
+    "section": "configuration",
+    "noun": "environment",
+    "title": "Environment name",
+    "notes": "Configuration & reset procedure",
+    "value": "Build or version",
+    "reference": "Deployment reference",
+    "statuses": [
+      "Local",
+      "Integration",
+      "Staging",
+      "Production"
+    ],
+    "description": "Define environments to reuse across variables, endpoints, dependencies and devices."
+  },
+  "Variables": {
+    "section": "variables",
+    "noun": "variable",
+    "title": "Variable name",
+    "value": "Value source or secret reference",
+    "notes": "Purpose & usage",
+    "environment": true,
+    "description": "Record references only. Values are stored as plain text. Never paste credentials or tokens."
+  },
+  "Endpoints": {
+    "section": "endpoints",
+    "noun": "endpoint",
+    "title": "Service name",
+    "notes": "Expected behavior & health check",
+    "value": "Base URL or route",
+    "statuses": [
+      "HTTPS",
+      "HTTP",
+      "WebSocket",
+      "Other"
+    ],
+    "environment": true,
+    "description": "Document service addresses without credentials. Saving an endpoint sends no network requests."
+  },
+  "Dependencies": {
+    "section": "dependencies",
+    "noun": "dependency",
+    "title": "Dependency",
+    "value": "Version constraint",
+    "notes": "Verification & fallback",
+    "statuses": [
+      "Unverified",
+      "Available",
+      "Blocked"
+    ],
+    "environment": true,
+    "description": "Track external services, packages and prerequisites per environment."
+  },
+  "Devices & Browsers": {
+    "section": "devices",
+    "noun": "target",
+    "title": "Device or browser",
+    "value": "OS, browser version & viewport",
+    "notes": "Target configuration & coverage",
+    "statuses": [
+      "Desktop",
+      "Mobile",
+      "Tablet",
+      "Other"
+    ],
+    "environment": true,
+    "description": "Maintain the compatibility matrix for physical devices, emulators and browsers."
+  },
+  "Tools & Integrations": {
+    "section": "tools",
+    "noun": "tool",
+    "title": "Tool or integration",
+    "value": "Version",
+    "reference": "Configuration reference",
+    "notes": "Setup & verification",
+    "statuses": [
+      "Unverified",
+      "Configured",
+      "Blocked"
+    ],
+    "environment": true,
+    "description": "Document installation and verification. Integration records do not grant runner permissions."
+  },
+  "Lessons Learned": {
+    "section": "lessons",
+    "noun": "lesson",
+    "title": "Observation",
+    "notes": "Cause, impact & lesson",
+    "value": "Follow-up action",
+    "reference": "Related evidence",
+    "statuses": [
+      "Proposed",
+      "In progress",
+      "Done"
+    ],
+    "description": "Capture findings from the cycle and assign follow-up actions."
+  }
+}

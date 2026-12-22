@@ -1,0 +1,8 @@
+FROM docker.io/cypress/included:15.6.0
+WORKDIR /suite
+RUN cp -R "$(cypress cache path)/15.6.0/Cypress" /opt/Cypress && chmod -R a+rX /opt/Cypress
+RUN npm install --no-fund --no-audit --ignore-scripts cypress@15.6.0
+COPY fixture.mjs run.mjs checkout.cy.js cypress.config.cjs run.sh ./
+ENV HOME=/tmp CYPRESS_CACHE_FOLDER=/tmp/cache CYPRESS_RUN_BINARY=/opt/Cypress/Cypress CYPRESS_SKIP_VERIFY=true CYPRESS_CRASH_REPORTS=0
+USER 65534:65534
+ENTRYPOINT ["/bin/sh","run.sh"]

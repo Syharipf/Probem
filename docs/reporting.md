@@ -1,6 +1,6 @@
 # Dokumen, metrik, dan grafik
 
-QA lead memakai spesifikasi ini untuk mereproduksi laporan dan memeriksa dasar keputusan. ISO/IEC/IEEE 29119-3:2021 mendeskripsikan template dokumentasi keluaran proses pengujian pada Part 2. Artefak Axiom mengadaptasi praktik dokumentasi sesuai kebutuhan proyek. Pemetaan ini tidak menyatakan kepatuhan atau sertifikasi. [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html)
+QA lead memakai spesifikasi ini untuk mereproduksi laporan dan memeriksa dasar keputusan. ISO/IEC/IEEE 29119-3:2021 mendeskripsikan template dokumentasi keluaran proses pengujian pada Part 2. Artefak Probem mengadaptasi praktik dokumentasi sesuai kebutuhan proyek. Pemetaan ini tidak menyatakan kepatuhan atau sertifikasi. [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html)
 
 ## Snapshot dan keluaran
 

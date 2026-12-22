@@ -1,0 +1,168 @@
+.repoPage {
+  max-width: 960px;
+}
+.repoPage > p,
+.repoPage small,
+.repoGroup code {
+  color: var(--muted);
+  font-size: 12px;
+}
+.repoPage [role="alert"] {
+  color: #f1a095;
+}
+.repoPage .repoToolbar,
+.repoHead,
+.repoFoot,
+.repoConfirm,
+.repoScript,
+.repoOutput strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.repoToolbar,
+.repoFoot,
+.repoConfirm {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 20px 0 12px;
+}
+.reqPage .repoToolbar input[type="search"] {
+  width: min(100%, 380px);
+  font-size: 13px;
+}
+.repoHead > div,
+.repoConfirm span,
+.repoOutput strong {
+  flex: 1;
+  min-width: 0;
+}
+.repoHead > svg {
+  color: var(--muted);
+  width: 19px;
+  height: 19px;
+}
+.repoHead strong,
+.repoOutput strong {
+  color: var(--bright);
+  font-weight: 580;
+}
+.repoHead small {
+  margin-left: 7px;
+}
+.repoGroup code,
+.repoOutput pre {
+  user-select: text;
+}
+.repoHead code {
+  display: block;
+  margin-top: 3px;
+}
+.repoPage .repoGroup details {
+  padding-block: 0;
+  border: 0;
+  margin-left: 23px;
+}
+.repoHead + details {
+  margin-top: 9px;
+}
+.repoPage .repoGroup summary {
+  padding: 9px 8px;
+  border-radius: 5px;
+  list-style: none;
+  flex-wrap: wrap;
+}
+.repoGroup summary::-webkit-details-marker {
+  display: none;
+}
+.repoGroup summary:hover,
+.repoScript:hover {
+  background: var(--hover);
+}
+.repoGroup summary svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.repoGroup details[open] summary svg {
+  transform: rotate(90deg);
+}
+.repoGroup summary small {
+  margin: 0 0 0 auto;
+}
+.repoScript,
+.repoGroup details p {
+  margin-left: 27px;
+  padding: 5px 10px;
+  justify-content: space-between;
+  border-radius: 5px;
+}
+.repoGroup details p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.repoScript code {
+  color: var(--text);
+}
+.repoScript button,
+.repoFoot button {
+  border: 1px solid var(--border);
+}
+.repoScript button svg {
+  width: 13px;
+  color: var(--accent);
+}
+.repoConfirm,
+.repoOutput {
+  background: var(--sidebar);
+  border-radius: 7px;
+  padding: 13px 16px;
+}
+.repoConfirm button:last-child {
+  color: #f1a095;
+}
+.repoOutput {
+  margin-top: 16px;
+}
+.repoOutput pre {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .repoGroup summary svg {
+    transition: transform 150ms var(--ease);
+  }
+  .repoOutput,
+  .repoConfirm,
+  .repoScript {
+    animation: reveal 150ms var(--ease);
+  }
+}
+.repoConfig {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  margin-block: 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
+}
+.repoConfig label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+.repoConfig :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.repoUrls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}

@@ -1,0 +1,15 @@
+{
+  "suites": [{
+    "title": "cart.spec.ts",
+    "specs": [{
+      "title": "Checkout",
+      "tests": [{
+        "projectName": "chromium",
+        "results": [
+          {"retry": 0, "status": "failed"},
+          {"retry": 1, "status": "passed"}
+        ]
+      }]
+    }]
+  }]
+}

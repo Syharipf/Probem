@@ -1,0 +1,77 @@
+.stagePage:not([hidden]) {
+  animation: reveal 165ms var(--ease);
+}
+.stagePage > .reqNotice {
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.repo {
+  container-type: inline-size;
+}
+.repo > p {
+  max-width: 80ch;
+  color: var(--muted);
+}
+.repo > .reqSearch {
+  max-width: 440px;
+  margin: 20px 0 12px;
+}
+.repo fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.repo legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+.repoChecks {
+  max-height: 220px;
+  overflow: auto;
+}
+.reqPage .repo .repoChecks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.repo :is(textarea, input):read-only:not([type="checkbox"]) {
+  color: var(--muted);
+}
+.stagePage .exportPath {
+  display: block;
+  user-select: all;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.testSteps ol {
+  padding-left: 26px;
+  margin: 8px 0;
+}
+.testSteps li::marker {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.testSteps li > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.reqPage .testSteps textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  field-sizing: content;
+  padding: 9px 10px;
+}
+.testSteps strong {
+  color: var(--bright);
+  font-weight: 550;
+}

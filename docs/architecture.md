@@ -1,4 +1,4 @@
-# Arsitektur Axiom
+# Arsitektur Probem
 
 Dokumen ini membantu tim engineering meninjau proposal AX-03. Desktop offline memakai Tauri 2, React/TypeScript untuk antarmuka, Rust untuk domain dan I/O, SQLite serta penyimpanan artefak terlingkup proyek. Web self-hosted adalah opsi terpisah dengan layanan untuk otoritas proyek dan kontrak domain yang sama. [Model proses Tauri](https://v2.tauri.app/concept/process-model/)
 

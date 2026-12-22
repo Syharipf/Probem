@@ -1,0 +1,45 @@
+do $$
+declare p uuid; previous bigint; pending bigint;
+begin
+  assert exists (select from pg_publication_tables where pubname='supabase_realtime'
+    and schemaname='public' and tablename='probem_signals');
+  assert not has_table_privilege('anon','public.probem_signals','select');
+  assert not has_table_privilege('authenticated','public.probem_signals','update,insert,delete');
+  perform set_config('mock.id',md5('1'),true);
+  select revision into strict previous from public.probem_signals;
+  p:=probem_publish(null,'Cloud',0,'{}');
+  assert (select revision>previous from public.probem_signals);
+  perform probem_invite(p,'3@example.org','tester');
+  perform probem_invite(p,'2@example.org','developer');
+  perform probem_invite(p,'4@example.org','viewer');
+  perform set_config('mock.id',md5('4'),true);
+  assert not exists(select from public.probem_signals);
+  perform set_config('mock.id',md5('3'),true);
+  select revision into strict pending from public.probem_signals;
+  assert pending=1;
+  perform set_config('mock.id',md5('2'),true);
+  select revision into strict previous from public.probem_signals;
+  perform probem_respond((probem_hub()->'invites'->0->>'id')::uuid,true);
+  assert (select revision>previous from public.probem_signals);
+  perform set_config('mock.id',md5('1'),true);
+  select revision into strict previous from public.probem_signals;
+  perform set_config('mock.id',md5('2'),true);
+  perform probem_note(p,'fix','Ready');
+  perform set_config('mock.id',md5('3'),true);
+  assert (select revision=pending from public.probem_signals);
+  perform set_config('mock.id',md5('1'),true);
+  assert (select revision>previous from public.probem_signals);
+  perform set_config('mock.id',md5('2'),true);
+  select revision into strict previous from public.probem_signals;
+  perform set_config('mock.id',md5('1'),true);
+  perform probem_revoke(p,'2@example.org');
+  perform set_config('mock.id',md5('2'),true);
+  assert (select revision>previous from public.probem_signals);
+  select revision into strict previous from public.probem_signals;
+  perform set_config('mock.id',md5('1'),true);
+  perform probem_unpublish(p);
+  perform set_config('mock.id',md5('2'),true);
+  assert (select revision=previous from public.probem_signals);
+  perform set_config('mock.id',md5('3'),true);
+  assert (select revision>pending from public.probem_signals);
+end $$;
