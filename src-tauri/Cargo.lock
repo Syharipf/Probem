@@ -3466,7 +3466,7 @@ version = "0.1.0"
 dependencies = [
  "argon2 0.5.3",
  "axum",
- "base64 0.21.7",
+ "base64 0.23.1",
  "chrono",
  "csv",
  "include_dir",
