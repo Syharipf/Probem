@@ -1,5 +1,6 @@
 .execPage.mcpSetup {
   max-width: 940px;
+  overflow-wrap: anywhere;
 }
 .mcpSetup .reqHeader {
   display: flex;

@@ -37,10 +37,10 @@ pub(super) fn list(role: &str, writable: bool) -> Vec<Value> {
             json!({"id":id}), &["id"]),
         schema("probem_closure", "Inspect release readiness, decision and evidence metrics for the current revision.", json!({}), &[]),
     ];
-    if writable && role == "developer" {
-        tools.push(schema("probem_transition_defect","Advance one defect by one step: open or reopened to triaged, triaged to fixing, fixing to ready for retest. Requires readiness. Only a tester can record the retest.",json!({"version":version,"id":id}), &["version","id"]));
+    if writable && matches!(role, "developer" | "lead") {
+        tools.push(schema("probem_transition_defect","Advance one defect by one step: open or reopened to triaged, triaged to fixing, fixing to ready for retest. Requires readiness. A tester or QA lead can record the retest.",json!({"version":version,"id":id}), &["version","id"]));
     }
-    if writable && matches!(role, "personal" | "tester") {
+    if writable && matches!(role, "personal" | "tester" | "lead") {
         let mut requirement = json!({"version":version,"title":text,
                     "priority":{"enum":["Low","Medium","High","Critical"]},
                     "kind":{"enum":["Functional","Non-Functional","Business Rule","Constraint","Interface"]},

@@ -287,11 +287,26 @@ pub(crate) fn mcp_grant(
     op: &str,
     input: &Value,
 ) -> Result<Value> {
+    grant(db, project, token, op, input, false)
+}
+
+pub(super) fn grant(
+    db: &mut Connection,
+    project: &str,
+    token: &str,
+    op: &str,
+    input: &Value,
+    http: bool,
+) -> Result<Value> {
+    if http && token.is_empty() {
+        return Err("Team login required".into());
+    }
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(sql)?;
     let role = authorize(&tx, project, token)?;
-    let (account, credential) = if role == "personal" {
+    let mut member_expiry = i64::MAX;
+    let (account, credential) = if !http && role == "personal" {
         ("personal".to_owned(), String::new())
     } else {
         let sessions = SESSIONS.lock().map_err(|_| "Session unavailable")?;
@@ -299,7 +314,24 @@ pub(crate) fn mcp_grant(
             .get(token)
             .filter(|s| s.project == project)
             .ok_or("Team login required")?;
-        (session.account.clone(), digest(&session.hash))
+        let account = if session.guest {
+            if !http {
+                return Err("Team login required".into());
+            }
+            member_expiry = tx
+                .query_row(
+                    "SELECT CASE WHEN expires=0 THEN ? ELSE expires END FROM guest_members WHERE id=?",
+                    params![i64::MAX, session.account],
+                    |row| row.get(0),
+                )
+                .map_err(sql)?;
+            format!("http:guest:{}", session.account)
+        } else if http {
+            format!("http:user:{}", session.account)
+        } else {
+            session.account.clone()
+        };
+        (account, digest(&session.hash))
     };
     tx.execute(
         "CREATE TABLE IF NOT EXISTS mcp_grants (
@@ -313,8 +345,10 @@ pub(crate) fn mcp_grant(
             let write = input["write"]
                 .as_bool()
                 .ok_or("Choose an MCP access level")?;
-            if write && !matches!(role.as_str(), "personal" | "tester" | "developer") {
-                return Err("MCP write access requires Personal, Tester or Developer".into());
+            if write && !matches!(role.as_str(), "personal" | "lead" | "tester" | "developer") {
+                return Err(
+                    "MCP write access requires Personal, QA Lead, Tester or Developer".into(),
+                );
             }
             let minutes = match input.get("durationMinutes") {
                 None => 24 * 60,
@@ -323,11 +357,17 @@ pub(crate) fn mcp_grant(
                     .filter(|m| (1..=365 * 24 * 60).contains(m))
                     .ok_or("Choose a token lifetime between 1 minute and 365 days.")?,
             };
-            let secret = SaltString::generate(&mut OsRng).to_string();
+            let mut secret = SaltString::generate(&mut OsRng).to_string();
+            let key = if http {
+                secret.insert_str(0, if write { "w_" } else { "r_" });
+                format!("http:{secret}")
+            } else {
+                secret.clone()
+            };
             let expires: i64 = tx.query_row(
                 "INSERT OR REPLACE INTO mcp_grants(account,credential,fingerprint,writable,expires)
-                VALUES(?,?,?,?,unixepoch()+?) RETURNING expires",
-                params![account, credential, grant_fingerprint(&tx, &secret)?, write, minutes * 60],
+                VALUES(?,?,?,?,min(unixepoch()+?,?)) RETURNING expires",
+                params![account, credential, grant_fingerprint(&tx, &key)?, write, minutes * 60, member_expiry],
                 |row| row.get(0),
             )
             .map_err(sql)?;
@@ -364,24 +404,39 @@ pub(crate) fn mcp_access(db: &Connection, token: Option<&str>, write: bool) -> R
         .ok_or("Set PROBEM_MCP_TOKEN for this project")?;
     let fingerprint = grant_fingerprint(db, token)?;
     let denied = "Invalid, expired, revoked or insufficient MCP grant";
-    if super::configured(db)? == false {
+    let http = token.starts_with("http:");
+    if !http && super::configured(db)? == false {
         db.query_row("SELECT 1 FROM mcp_grants WHERE account='personal' AND fingerprint=? AND expires>unixepoch() AND writable>=?",params![fingerprint,write],|_|Ok(())).map_err(|_|denied)?;
         return Ok("personal".into());
     }
-    let (account, hash, credential): (String, String, String) = db
+    let (account, credential): (String, String) = db
         .query_row(
-            "SELECT u.role,u.hash,g.credential FROM mcp_grants g JOIN users u ON u.role=g.account
-         WHERE g.fingerprint=? AND g.expires>unixepoch() AND g.writable>=?",
+            "SELECT account,credential FROM mcp_grants
+             WHERE fingerprint=? AND expires>unixepoch() AND writable>=?",
             params![fingerprint, write],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(|_| denied)?;
+    let (account, hash): (String, String) = if let Some(id) = account.strip_prefix("http:guest:").filter(|_| http) {
+        db.query_row(
+            "SELECT role,credential FROM guest_members WHERE id=? AND (expires=0 OR expires>unixepoch())",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    } else {
+        let user = if http { account.strip_prefix("http:user:").ok_or(denied)? } else { &account };
+        db.query_row(
+            "SELECT role,hash FROM users WHERE role=?",
+            [user],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    }.map_err(|_| denied)?;
     if digest(&hash) != credential {
         return Err(denied.into());
     }
     match account.split(':').next() {
-        Some(role @ ("tester" | "developer")) => Ok(role.to_owned()),
-        Some(role @ ("lead" | "viewer")) if !write => Ok(role.to_owned()),
+        Some(role @ ("lead" | "tester" | "developer")) => Ok(role.to_owned()),
+        Some("viewer") if !write => Ok("viewer".into()),
         _ => Err(denied.into()),
     }
 }
@@ -459,8 +514,10 @@ fn mcp_grants_expire_rotate_and_follow_the_account() {
         .map(|r| r["token"].as_str().unwrap().to_owned())
     };
     assert!(mcp_access(&db, None, false).is_err());
-    assert!(issue(&mut db, lead, true).is_err());
+    let write = issue(&mut db, lead, true).unwrap();
+    assert_eq!(mcp_access(&db, Some(&write), true).unwrap(), "lead");
     let read = issue(&mut db, lead, false).unwrap();
+    assert!(mcp_access(&db, Some(&write), false).is_err());
     let remaining: i64 = db
         .query_row(
             "SELECT expires-unixepoch() FROM mcp_grants WHERE account='lead'",

@@ -95,11 +95,15 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
         .get("host")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
+    let native_mcp = req.uri().path() == "/mcp"
+        && req.method() == Method::POST
+        && !req.headers().contains_key("origin");
     if !app
         .origins
         .iter()
         .any(|url| url.split_once("://").is_some_and(|(_, h)| h == host))
-        || ((!origin.is_empty() || req.method() != Method::GET || req.uri().path() == "/live")
+        || (!native_mcp
+            && (!origin.is_empty() || req.method() != Method::GET || req.uri().path() == "/live")
             && !app.origins.contains(&origin))
     {
         return StatusCode::FORBIDDEN.into_response();
@@ -118,7 +122,9 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
         );
         h.insert(
             "access-control-allow-headers",
-            "authorization, content-type".parse().unwrap(),
+            "authorization, content-type, mcp-protocol-version"
+                .parse()
+                .unwrap(),
         );
     }
     h.insert("cache-control", "no-store".parse().unwrap());
@@ -222,6 +228,58 @@ async fn execute(
 fn project(mut params: Params) -> String {
     params.0.remove("project").unwrap_or_else(|| "main".into())
 }
+fn bearer(headers: &HeaderMap) -> &str {
+    headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("")
+}
+
+async fn mcp(
+    State(app): State<App>,
+    query: Params,
+    headers: HeaderMap,
+    Json(message): Json<Value>,
+) -> Response {
+    let denied = || {
+        (
+            StatusCode::UNAUTHORIZED,
+            [("www-authenticate", "Bearer")],
+            Json(json!({"error":"Invalid or expired MCP token"})),
+        )
+            .into_response()
+    };
+    let token = bearer(&headers);
+    if token.len() > 128 || !(token.starts_with("r_") || token.starts_with("w_")) {
+        return denied();
+    }
+    if headers
+        .get("mcp-protocol-version")
+        .is_some_and(|v| !v.to_str().is_ok_and(crate::mcp::supported_version))
+    {
+        return error(StatusCode::BAD_REQUEST, "Unsupported MCP protocol version");
+    }
+    let Some(folder) = app.projects.get(&project(query)).cloned() else {
+        return denied();
+    };
+    let Ok(permit) = app.workers.clone().try_acquire_owned() else {
+        return error(StatusCode::SERVICE_UNAVAILABLE, "Busy");
+    };
+    let token = token.to_owned();
+    match tokio::task::spawn_blocking(move || {
+        let _guard = permit;
+        crate::mcp::http_reply(&folder, &token, message)
+    })
+    .await
+    {
+        Ok(Ok(Some(reply))) => Json(reply).into_response(),
+        Ok(Ok(None)) => StatusCode::ACCEPTED.into_response(),
+        Ok(Err(_)) => denied(),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Workspace unavailable"),
+    }
+}
+
 async fn api(
     State(app): State<App>,
     Path(op): Path<String>,
@@ -229,11 +287,7 @@ async fn api(
     headers: HeaderMap,
     Json(data): Json<Value>,
 ) -> Response {
-    let token = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or("");
+    let token = bearer(&headers);
     match execute(&app, &project(query), &op, token, data).await {
         Ok(v) => Json(v).into_response(),
         Err((code, e)) => error(code, &e),
@@ -504,6 +558,10 @@ async fn serve(
     });
     let router = Router::new()
         .route("/api/{op}", post(api))
+        .route(
+            "/mcp",
+            post(mcp).layer(DefaultBodyLimit::max(crate::mcp::MAX_MESSAGE as usize)),
+        )
         .route("/live", get(live))
         .fallback(get(asset))
         .layer(DefaultBodyLimit::max(512 * 1024))

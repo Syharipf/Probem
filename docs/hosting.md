@@ -12,6 +12,10 @@ Desktop dan server membaca file `.probem/workspace.sqlite` yang sama. Komputer p
 
 Tombol desktop memerlukan `cloudflared` dan kunci registrasi di `~/.config/probem/host.key` milik pengguna desktop. Simpan kunci ini di luar repositori dan jangan bagikan kepada anggota. Kunci harus sama dengan secret Pages `PROBEM_HOST_KEY`. Server mendaftarkan alamat Quick Tunnel ke Pages melalui `/connection`. Cloudflare KV menyimpan alamat tunnel selama 30 menit dan host memperbaruinya setiap 10 menit. Perubahan alamat bisa memerlukan waktu untuk tersebar. Apabila server berhenti mendadak, entri lama bisa bertahan sampai kedaluwarsa, tetapi tunnel yang sudah ditutup tidak melayani permintaan.
 
+## MCP dari web
+
+Buka [panduan MCP web](mcp.md#mulai-dari-web) untuk menghubungkan klien AI. Perbarui aplikasi host dan deploy Pages beserta `functions/mcp.js` agar alamat `/mcp` meneruskan permintaan ke tunnel aktif. Untuk backend tetap, pastikan proxy meneruskan POST ke `/mcp` beserta header `Authorization` dan `MCP-Protocol-Version` tanpa mencatat token.
+
 ## Alternatif terminal untuk akses lokal
 
 Dari repositori Probem dengan dependensi desktop dan Bun yang sudah terpasang, jalankan perintah berikut. Ganti path dengan folder induk `.probem`.

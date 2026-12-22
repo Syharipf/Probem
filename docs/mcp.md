@@ -1,14 +1,24 @@
-# MCP lokal untuk proyek pribadi dan tim
+# MCP untuk proyek pribadi dan tim
 
-Satu proses MCP mengakses satu proyek Probem yang sudah ada. Klien menjalankan executable lokal dan bertukar pesan JSON-RPC melalui STDIO. Mode bawaan hanya mengizinkan pembacaan. Server tidak membuka port HTTP.
+## Mulai dari web
+
+1. Masuk ke proyek dan buka **Project Settings → MCP**. Komputer host harus tetap menjalankan server. Klien AI tidak memerlukan folder proyek atau aplikasi desktop.
+2. Pilih masa berlaku dan klik **Issue read-only token**. Jika perlu menulis, QA Lead, Tester dan Developer dapat mencentang **Allow write access for this token** sebelum menerbitkan token. Batas tiap peran tercantum di bawah.
+3. Pilih **Streamable HTTP** di klien MCP. Salin **Server URL** persis seperti yang tampil, termasuk parameter proyek jika ada. Di domain tim, alamat proyek utama adalah `https://probem.syharipf.my.id/mcp`. Gunakan HTTPS untuk akses jarak jauh.
+4. Simpan token di pengelola rahasia klien dan kirim sebagai header `Authorization: Bearer <token>`. **Copy configuration** hanya menyalin alamat dan jenis koneksi. Klien harus mendukung token Bearer kustom. Jangan masukkan token ke URL.
+5. Coba `probem_overview`. Gunakan **Revoke my token** untuk memutus akses klien. Menerbitkan ulang token web membatalkan token web sebelumnya untuk akun dan proyek yang sama. Token desktop tetap terpisah.
+
+Token tamu sementara berakhir paling lambat saat akses sementara habis. Mendaftarkan passkey tidak memperpanjang token yang sudah terbit. Pencabutan keanggotaan, penghapusan akun, atau perubahan kata sandi membatalkan akses terkait.
 
 ## Mulai dari desktop
+
+Satu proses MCP mengakses satu proyek Probem melalui STDIO. Mode bawaan hanya mengizinkan pembacaan.
 
 Di **Project Settings → MCP**, klik **Copy configuration** untuk menyalin JSON. Jika harness memakai `mcpServers`, gabungkan entri itu ke konfigurasi yang sudah ada. Untuk format lain, pilih transport STDIO lalu gunakan nama server, `command`, dan `args` dari JSON. Masukkan setiap argumen secara terpisah. Harness harus berjalan di lingkungan yang bisa menjalankan executable Probem dan mengakses folder proyek.
 
 Akses baca aktif secara bawaan. Untuk mengizinkan penulisan, pilih **Include write access in configuration** sebelum menyalin. Menyalin teks tidak mengubah konfigurasi klien. Jika server sudah terdaftar, perbarui entri yang ada untuk mengubah hak akses.
 
-## Token proyek pribadi dan tim
+## Token desktop untuk proyek pribadi dan tim
 
 Semua koneksi, termasuk Personal dan akses baca, wajib memakai token. Setelah memperbarui Probem, hentikan proses MCP lama, buka ulang desktop versi baru, lalu terbitkan token baru. Token lama tidak berlaku pada versi ini.
 
@@ -16,16 +26,19 @@ Untuk proyek tim, masuk dengan akun lokal pemilik token. Di **Project Settings �
 
 Untuk proyek tim, konfigurasi desktop menambahkan `--team`. Tambahkan `--write` hanya bila token mengizinkan penulisan. Role ditentukan dari akun yang menerbitkan token.
 
-| Akun lokal | Akses tulis MCP |
+## Hak akses MCP web dan desktop
+
+| Akun | Akses tulis MCP |
 |---|---|
-| QA Lead dan Viewer | Hanya baca |
+| QA Lead | Semua alat MCP, termasuk seluruh akses Tester dan Developer |
+| Viewer | Hanya baca |
 | Developer | Hanya `probem_transition_defect` dengan `id` dan `version`. Satu langkah per permintaan dari Open atau Reopened ke Triaged, Fixing, lalu Ready for Retest |
 | Tester | Requirement, acceptance criteria, planning, kasus uji, environment dan hasil manual sesuai batasan baseline |
 | Personal | Alat tulis yang sama dengan Tester dengan token Personal yang mengizinkan penulisan |
 
-Semua role bisa membaca ringkasan, skema, daftar data, detail requirement dan closure. Retest tetap dilakukan Tester. Tidak ada akses persetujuan rilis melalui MCP. Izin ini berlaku untuk operasi melalui Probem. Batasi juga akses langsung klien AI ke file SQLite dan terminal lewat izin sistem operasi. Undangan cloud tidak memberikan akses ke MCP lokal.
+Semua role bisa membaca ringkasan, skema, daftar data, detail requirement dan closure. Tester dan QA Lead dapat mencatat hasil retest. Tidak ada akses persetujuan rilis melalui MCP. Izin ini berlaku untuk operasi melalui Probem. Batasi juga akses langsung klien AI ke file SQLite dan terminal lewat izin sistem operasi. Undangan cloud tidak memberikan akses ke MCP lokal.
 
-## Persiapan
+## Persiapan STDIO
 
 1. Buka folder di aplikasi desktop dan pastikan proyek dapat dimuat. Pilih folder yang berisi `.probem/project.json` dan `.probem/workspace.sqlite`. Workspace sementara tidak didukung.
 2. Gunakan executable dari build tepercaya. Untuk membangun versi pengembangan, siapkan [dependensi desktop](../README.md#menjalankan-desktop), lalu jalankan perintah berikut di root repositori.

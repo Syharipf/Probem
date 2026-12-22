@@ -82,6 +82,7 @@ pub fn dispatch(folder: &Path, op: &str, token: &str, data: &Value) -> Result<Va
         return Err("Sign in to this project".into());
     }
     match op {
+        "mcp_issue" | "mcp_revoke" => auth::grant(&mut db, &session, token, op, data, true),
         "accounts" | "add_account" | "remove_account" => {
             let role = authorize(&db, &session, token)?;
             accounts(&mut db, &role, op, data)
@@ -157,13 +158,61 @@ fn host_rechecks_team_permissions() {
     )
     .unwrap();
     let admin = lead["token"].as_str().unwrap();
+    let lead_grant = run("mcp_issue", admin, json!({"write":true})).unwrap();
+    let lead_secret = lead_grant["token"].as_str().unwrap();
+    let reply = crate::mcp::http_reply(
+        folder,
+        lead_secret,
+        json!({
+            "jsonrpc":"2.0","id":1,"method":"tools/list"
+        }),
+    )
+    .unwrap()
+    .unwrap();
+    for name in [
+        "probem_add_requirement",
+        "probem_transition_defect",
+        "probem_record_manual",
+    ] {
+        assert!(reply["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == name));
+    }
     let guest = json!({"username":"bob","password":"guest-pass","role":"viewer"});
     run("add_account", admin, guest.clone()).unwrap();
     let viewer = run("login", "", guest.clone()).unwrap();
     let reader = viewer["token"].as_str().unwrap();
     run("read", reader, json!({})).unwrap();
     assert!(run("requirement", reader, json!({"title":"Denied"})).is_err());
+    let (db, _) = connect(folder).unwrap();
+    assert!(run("mcp_issue", reader, json!({"write":true})).is_err());
+    let grant = run("mcp_issue", reader, json!({"write":false})).unwrap();
+    let secret = grant["token"].as_str().unwrap();
+    assert!(secret.starts_with("r_"));
+    assert!(mcp_access(&db, Some(secret), false).is_err());
+    let key = format!("http:{secret}");
+    assert_eq!(mcp_access(&db, Some(&key), false).unwrap(), "viewer");
+    assert!(mcp_access(&db, Some(&key), true).is_err());
+    let call = |name: &str| {
+        crate::mcp::http_reply(
+            folder,
+            secret,
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name}}),
+        )
+    };
+    assert_eq!(
+        call("probem_overview").unwrap().unwrap()["result"]["isError"],
+        false
+    );
+    assert_eq!(
+        call("probem_add_requirement").unwrap().unwrap()["result"]["isError"],
+        true
+    );
     run("remove_account", admin, guest).unwrap();
+    assert!(call("probem_overview").is_err());
+    assert!(mcp_access(&db, Some(&key), false).is_err());
     assert!(run("read", reader, json!({})).is_err());
     let edit = json!({"title":"Checkout","attachments":[]});
     run("requirement", token, edit.clone()).unwrap();
@@ -228,7 +277,17 @@ fn personal_host_requires_a_valid_invitation_on_the_web() {
         json!({"title":"Through guest access"}),
     )
     .unwrap();
+    assert!(run("mcp_issue", "", json!({"write":true})).is_err());
+    let grant = run("mcp_issue", token, json!({"write":true})).unwrap();
+    let key = format!("http:{}", grant["token"].as_str().unwrap());
+    assert!(key.starts_with("http:w_"));
+    assert_eq!(mcp_access(&db, Some(&key), true).unwrap(), "tester");
+    let expiry: i64 = db
+        .query_row("SELECT expires FROM guest_members", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(grant["expiresAt"], expiry);
     guest_admin(&mut db, "invite_revoke", &json!({"id":link["inviteId"]})).unwrap();
+    assert!(mcp_access(&db, Some(&key), false).is_err());
     assert!(run("read", token, json!({})).is_err());
     assert_eq!(configured(&db).unwrap(), false);
 }

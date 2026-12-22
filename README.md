@@ -20,7 +20,7 @@ Probem (pro-bem) adalah workspace untuk mengelola seluruh siklus pengujian softw
 | Meninjau komponen, batas kepercayaan, dan kepemilikan data | [Arsitektur](docs/architecture.md) |
 | Mengintegrasikan penyimpanan atau hasil tes | [Kontrak data dan API](docs/contracts.md) |
 | Menguji monorepo atau beberapa repo lokal | [Repositories dan Project Scripts](docs/navigation.md#repositori-lokal) |
-| Menghubungkan MCP ke proyek pribadi atau tim | [MCP lokal melalui STDIO](docs/mcp.md) |
+| Menghubungkan MCP ke proyek pribadi atau tim | [MCP web melalui Streamable HTTP atau lokal melalui STDIO](docs/mcp.md) |
 | Menjalankan tes di proyek pribadi | [HTTP Client, impor hasil dan CI lokal](docs/workflow.md#execution) serta [8 suite Podman](docs/local-suites.md) |
 | Menilai kesiapan Playwright dan JMeter | [Matriks plugin](docs/plugins.md) |
 | Mereproduksi dokumen, angka, dan grafik | [Spesifikasi laporan](docs/reporting.md) |

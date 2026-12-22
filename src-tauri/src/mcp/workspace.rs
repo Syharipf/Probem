@@ -646,12 +646,37 @@ mod tests {
     }
 
     #[test]
-    fn developer_grant_only_advances_defects_until_retest() {
+    fn lead_combines_tester_and_developer_tools_while_developer_only_advances_defects() {
         use crate::workspace::{accounts, login, mcp_grant, perform};
         let folder = project();
         let mut db = Connection::open(folder.path().join(".probem/workspace.sqlite")).unwrap();
         let setup = json!({"role":"lead","lead":"unique-lead-pass","password":"testing-pass"});
-        login(&mut db, "P1", &setup, true).unwrap();
+        let lead = login(&mut db, "P1", &setup, true).unwrap();
+        let grant = mcp_grant(
+            &mut db,
+            "P1",
+            lead["token"].as_str().unwrap(),
+            "mcp_issue",
+            &json!({"write":true}),
+        )
+        .unwrap();
+        let mut lead = Workspace::connect(
+            folder.path(),
+            true,
+            Some(grant["token"].as_str().unwrap().into()),
+        )
+        .unwrap();
+        let schema = lead.call("probem_get_schema", &json!({})).unwrap();
+        for role in ["tester", "developer"] {
+            for tool in super::super::tools::list(role, true) {
+                if tool["annotations"]["readOnlyHint"] == false {
+                    assert_eq!(
+                        schema["inputs"][tool["name"].as_str().unwrap()],
+                        tool["inputSchema"]
+                    );
+                }
+            }
+        }
         let dev = json!({"username":"fixer","password":"fixture-dev-pass","role":"developer"});
         accounts(&mut db, "lead", "add_account", &dev).unwrap();
         let session = login(&mut db, "P1", &dev, false).unwrap();
@@ -707,7 +732,12 @@ mod tests {
         for next in ["triaged", "fixing", "ready-for-retest"] {
             let version = mcp.call("probem_overview", &json!({})).unwrap()["version"].clone();
             let data = json!({"version":version,"id":1});
-            mcp.call("probem_transition_defect", &data).unwrap();
+            let caller = if next == "fixing" {
+                &mut lead
+            } else {
+                &mut mcp
+            };
+            caller.call("probem_transition_defect", &data).unwrap();
             assert!(mcp.call("probem_transition_defect", &data).is_err());
             assert_eq!(live(&db).unwrap()["defects"][0]["status"], next);
         }
@@ -725,6 +755,12 @@ mod tests {
             )
             .is_err());
         assert_eq!(live(&db).unwrap()["version"], version);
+        lead.call(
+            "probem_record_manual",
+            &json!({"version":version,"case":1,"status":"pass","evidence":"Retest passed"}),
+        )
+        .unwrap();
+        assert_eq!(live(&db).unwrap()["defects"][0]["status"], "closed");
         mcp_grant(&mut db, "P1", token, "mcp_revoke", &json!({})).unwrap();
         assert!(mcp.call("probem_overview", &json!({})).is_err());
     }

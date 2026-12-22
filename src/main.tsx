@@ -339,7 +339,7 @@ function Navigation({
           ),
         ),
       )}
-      {!hosted && <div className="bottom">{item(settings)}</div>}
+      <div className="bottom">{item(settings)}</div>
     </nav>
   );
 }

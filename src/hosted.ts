@@ -61,6 +61,13 @@ function serverURL(path: string) {
   if (projectSlug) url.searchParams.set("project", projectSlug);
   return url;
 }
+export function mcpEndpoint() {
+  // Keep the Pages address stable across tunnel restarts.
+  const server = new URL(import.meta.env.VITE_PROBEM_SERVER_URL || location.origin);
+  const url = new URL("/mcp", server.origin);
+  if (projectSlug) url.searchParams.set("project", projectSlug);
+  return url.href;
+}
 const desktopPages = new Set([
   "Project Scripts",
   "UI Automation",
@@ -73,7 +80,6 @@ const desktopPages = new Set([
   "Release Decision",
   "Reports",
   "Workflow",
-  "MCP",
   "Repositories",
   "Integrations",
   "HTTP Client",

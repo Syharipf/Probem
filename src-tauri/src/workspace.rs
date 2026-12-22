@@ -205,8 +205,8 @@ fn perform_inner(
             return Err("Attach local evidence in the desktop app.".into());
         }
         let allowed = match role {
-            "developer" => op == "transition" && state["ready"] == true,
-            "personal" | "tester" => matches!(
+            "developer" | "lead" if op == "transition" => state["ready"] == true,
+            "personal" | "tester" | "lead" => matches!(
                 op,
                 "requirement" | "planning" | "case" | "catalog" | "manual"
             ),

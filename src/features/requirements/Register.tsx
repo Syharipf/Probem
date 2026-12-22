@@ -449,7 +449,7 @@ export function Register({
       )}
       {[...mountedPages].map((page) => (
         <StageHost
-          file={store.file}
+          file={hosted && page === "MCP" ? store.accounts : store.file}
           images={store.images}
           preferredRunner={preferredRunner}
           runner={store.runner}

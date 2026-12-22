@@ -1,4 +1,4 @@
-import { available, hosted } from "../hosted";
+import { available } from "../hosted";
 import { useState, useRef, useLayoutEffect, useId } from "react";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 import { stages, overview, settings, type Menu } from "../navigation";
@@ -147,10 +147,9 @@ export function Breadcrumbs({
                     open({ stage: s.name }),
                   ),
                 ),
-                !hosted &&
-                  entry(settings[0], menu === settings, true, () =>
-                    open({ menu: settings }),
-                  ),
+                entry(settings[0], menu === settings, true, () =>
+                  open({ menu: settings }),
+                ),
               ]}
       </div>
     );

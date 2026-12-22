@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { hosted, mcpEndpoint } from "../hosted";
 import { Copy } from "lucide-react";
 import type { StageProps } from "./stage";
 import { Picker } from "./requirements/Picker";
@@ -10,7 +11,7 @@ const timeUnits = new Map([
   ["Days", 1440],
 ]);
 
-type Setup = { command: string; project: string };
+type Setup = { command: string; project: string } | { url: string };
 
 export function CopyConfiguration({ value }: { value: string }) {
   const code = useRef<HTMLPreElement>(null);
@@ -41,7 +42,10 @@ export function CopyConfiguration({ value }: { value: string }) {
       </div>
       <p>
         Merge this entry into <code>mcpServers</code> if your harness uses that
-        format. Otherwise, use the executable and arguments shown in the JSON.
+        format.{" "}
+        {hosted
+          ? "Otherwise, select Streamable HTTP and use the URL shown below."
+          : "Otherwise, use the executable and arguments shown in the JSON."}
       </p>
       <pre ref={code} tabIndex={0} aria-label="MCP configuration">
         <code>{value}</code>
@@ -118,15 +122,25 @@ export function ProjectToken({
     <section>
       <h2>Project token</h2>
       <p>
-        One token per account in this project. Issuing a token replaces the
+        One {hosted && "web "}token per account in this project. Issuing a token replaces the
         previous one. Access and lifetime changes apply only when you issue a
         new token.
       </p>
       <p>
-        Set <code>PROBEM_MCP_TOKEN</code> for this MCP server only, then restart
-        the connection. Both read and write access require a token.{" "}
-        {!cloud && "Issue a new token after moving the folder."} Keep it out of
-        chat and shared configuration files.
+        {hosted ? (
+          <>
+            Save the token in your client’s secret manager and send it in the{" "}
+            <code>Authorization</code> header as <code>Bearer &lt;token&gt;</code>.
+            The configuration below omits credentials. Desktop tokens are separate.
+          </>
+        ) : (
+          <>
+            Set <code>PROBEM_MCP_TOKEN</code> for this MCP server only, then restart
+            the connection. Both read and write access require a token.{" "}
+            {!cloud && "Issue a new token after moving the folder."}
+          </>
+        )}{" "}
+        Keep the token out of chat and shared configuration files.
       </p>
       <div className="mcpDuration">
         <label>
@@ -194,7 +208,9 @@ export function ProjectToken({
   );
 }
 
-function Configuration({ command, project, role, file }: Setup & Access) {
+function Configuration({ role, file, ...setup }: Setup & Access) {
+  const remote = "url" in setup;
+  const project = remote ? setup.url : setup.project;
   const team = role !== "personal";
   const [pending, setPending] = useState(false);
   const [write, allowWrite] = useState(false);
@@ -205,39 +221,52 @@ function Configuration({ command, project, role, file }: Setup & Access) {
     ...(team ? ["--team"] : []),
     ...(write ? ["--write"] : []),
   ];
-  const folder = project.split(/[/\\]/).filter(Boolean).at(-1) ?? "";
+  const folder = remote ? "web" : project.split(/[/\\]/).filter(Boolean).at(-1) ?? "";
   const label = folder
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 24);
-  // Hash the full path so same-named folders can be registered together.
+  // Distinguish projects with the same display name.
   let hash = 0xcbf29ce484222325n;
   for (const byte of new TextEncoder().encode(project)) {
     hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
   }
   const name = ["probem", label, hash.toString(36)].filter(Boolean).join("-");
   const config = JSON.stringify(
-    { mcpServers: { [name]: { command, args } } },
+    {
+      mcpServers: {
+        [name]: remote
+          ? { type: "http", url: setup.url }
+          : { command: setup.command, args },
+      },
+    },
     null,
     2,
   );
   return (
     <>
+      {remote ? (
+        <p>
+          Connect your AI client using Streamable HTTP. Keep the workspace
+          server running. You can close this browser after setup.
+        </p>
+      ) : (
+        <p>
+          Use the same Probem executable for all projects. Each local MCP
+          connection uses <code>--project</code> to open one folder. This applies
+          to every role. Add a separate server entry and token for each project.
+        </p>
+      )}
       <p>
-        Use the same Probem executable for all projects. Each local MCP
-        connection uses <code>--project</code> to open one folder. This applies
-        to every role. Add a separate server entry and token for each project.
-      </p>
-      <p>
-        Project folder <strong>{project}</strong>
+        {remote ? "Server URL" : "Project folder"} <strong>{project}</strong>
         <br />
         Current role{" "}
         <strong>
           {role === "lead" ? "QA Lead" : role[0].toUpperCase() + role.slice(1)}
         </strong>
       </p>
-      {(!team || role === "developer" || role === "tester") && (
+      {(!team || role === "lead" || role === "developer" || role === "tester") && (
         <label className="mcpWrite">
           <input
             type="checkbox"
@@ -245,15 +274,19 @@ function Configuration({ command, project, role, file }: Setup & Access) {
             disabled={pending}
             onChange={(event) => allowWrite(event.target.checked)}
           />
-          Include write access in configuration
+          {remote ? "Allow write access for this token" : "Include write access in configuration"}
         </label>
       )}
       <p>
         {write
-          ? role === "developer"
-            ? "Read project data and advance defect status through ready for retest."
-            : "Read and write access. Use this configuration with a client you trust to add project records."
-          : "Read-only access. The desktop window can be closed."}
+          ? role === "lead"
+            ? "Full MCP access, including all Tester tools and defect status changes."
+            : role === "developer"
+              ? "Read project data and advance defect status through ready for retest."
+              : "Read and write access. Use this configuration with a client you trust to add project records."
+          : remote
+            ? "Read-only access."
+            : "Read-only access. The desktop window can be closed."}
       </p>
       <ProjectToken
         key={String(write)}
@@ -280,6 +313,10 @@ export function McpSetup({
   const [refreshed, setRefreshed] = useState(false);
   useEffect(() => {
     if (!file || !visible) return;
+    if (hosted) {
+      setSetup({ url: mcpEndpoint() });
+      return;
+    }
     let active = true;
     setSetup(undefined);
     fail("");
@@ -321,7 +358,7 @@ export function McpSetup({
         <p role="alert">{error}</p>
       ) : setup ? (
         <Configuration
-          key={setup.project + role}
+          key={("url" in setup ? setup.url : setup.project) + role}
           {...setup}
           file={file}
           role={role}
