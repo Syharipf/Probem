@@ -75,3 +75,27 @@ test("shared overview keeps unresolved tests separate from passes and signed dec
   w.state.metrics.passes = 5;
   expect(sharedSummary(cloudReports(w, "Example"))).toBeNull();
 });
+
+test("published defect references support cloud work without exposing local evidence", () => {
+  const w = previewWorkflow([], []).read(undefined, {});
+  w.state.defects.push({
+    id: 1,
+    case: 1,
+    attempt: 2,
+    title: "Private summary",
+    status: "open",
+    attachments: ["private-file.png"],
+    reproduction: "private instructions",
+  });
+  const reports = cloudReports(w, "Private project");
+  const row = reports
+    .find((d) => d.stage === "Execution")!
+    .sections.find((s) => s.name === "Defects")!.rows[0];
+  expect(row).toMatchObject({
+    Defect: "DEF-001",
+    Status: "open",
+    Attempt: "A-002",
+    Revision: w.state.revision,
+  });
+  expect(JSON.stringify(reports)).not.toMatch(/private/i);
+});

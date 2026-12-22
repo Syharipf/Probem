@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
     ? url + " " + url.replace("https:", "wss:")
     : "";
   const headers = {
-    "Content-Security-Policy": `default-src 'self'; connect-src 'self' ${cloud}; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    "Content-Security-Policy": `default-src 'self'; img-src 'self' data:; connect-src 'self' ${cloud}; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",

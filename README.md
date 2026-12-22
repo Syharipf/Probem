@@ -7,7 +7,7 @@ Probem (pro-bem) adalah workspace untuk mengelola seluruh siklus pengujian softw
 ## Mulai menggunakan Probem
 
 - **Desktop** — [Jalankan aplikasi](#menjalankan-desktop) dan buka folder proyek dengan Ctrl+O. Untuk pengujian lintas layanan, pilih **Dedicated QA Repository** di **Project Settings → Repositories**.
-- **Web** — [Buka laporan bersama](docs/cloud.md) atau [siapkan Cloudflare Pages](docs/cloudflare.md). Pemilik proyek menentukan kapan laporan baru dipublikasikan.
+- **Web** — [Masuk ke Probem](https://probem.pages.dev/), [buka laporan bersama](docs/cloud.md) atau [siapkan Cloudflare Pages](docs/cloudflare.md). Pemilik proyek menentukan kapan laporan baru dipublikasikan.
 - **MCP** — [Hubungkan klien AI](docs/mcp.md) dengan token khusus proyek. Akses awal hanya baca.
 
 ## Dokumentasi
@@ -66,7 +66,7 @@ Semua peran dapat membaca data proyek. Pembatasan berlaku di aplikasi. Akses lan
 
 Di **Execution**, pilih hasil pengujian untuk membandingkan hasil aktual dengan ekspektasi. Tambahkan screenshot atau log melalui **Attach file**. Di **Defects**, pilih **Log defect** untuk menghubungkan kegagalan terbaru dengan langkah reproduksi, pemilik, dan tingkat keparahan.
 
-Lampiran tersimpan lokal dengan batas 10 MiB per berkas dan 50 berkas per catatan. Laporan web tidak menyertakan berkas fisik. Gunakan data uji dan hapus informasi sensitif sebelum merekam bukti.
+Lampiran tersimpan lokal dengan batas 10 MiB per berkas dan 50 berkas per catatan. Lampiran lokal tidak diunggah otomatis. Tim dapat membagikan screenshot secara terpisah melalui [Live defects](docs/cloud.md#kolaborasi-lintas-perangkat). Gunakan data uji dan hapus informasi sensitif sebelum merekam bukti.
 
 Di desktop, proyek folder memakai `.probem/workspace.sqlite`. Proyek tanpa folder tetap memakai `com.axiom.qa/<project>/workspace.sqlite` di direktori data aplikasi. Simpan salinan backup di perangkat terpisah. Draf yang belum disimpan hilang saat keluar. Draf, bukti teks dan ekspor tidak dienkripsi oleh aplikasi. Hindari memasukkan rahasia.
 

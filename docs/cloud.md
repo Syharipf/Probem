@@ -41,3 +41,18 @@ Pilih alamat email dan peran anggota. Undangan muncul di aplikasi tanpa pengirim
 | Viewer (PM / PO) | Hanya membaca |
 
 Catatan dapat dibaca semua anggota. Hindari kredensial dan informasi sensitif. **Stop sharing** menghapus salinan cloud beserta keanggotaan dan catatan. Hak cloud terpisah dari akun folder lokal dan [token MCP](mcp.md).
+
+## Kolaborasi lintas perangkat
+
+Sesudah kedua migrasi di atas, jalankan [migrasi hybrid](../supabase/migrations/20261222000300_hybrid.sql) sekali melalui SQL Editor. Gunakan build desktop dan web yang baru. Proyek yang sudah dibagikan tetap memakai undangan dan peran semula.
+
+1. Pemilik membuka proyek QA di desktop dan menerbitkan laporan setelah memeriksa pratinjau. Pastikan tahap Execution menyertakan defect untuk revisi aktif.
+2. Anggota masuk dengan email yang diundang dan menerima undangan melalui **Shared with me**. Browser atau desktop bisa membuka proyek tanpa folder QA.
+3. Buka **Live defects** untuk memperbarui status. Developer, Tester dan Owner dapat melanjutkan satu tahap hingga **Ready for retest** dan mengirim bukti. Hanya Tester dan Owner yang dapat mencatat hasil retest dengan keterangan. Hasil gagal membuka kembali defect.
+4. **Recent activity and evidence** menampilkan 100 pembaruan terbaru. Semua anggota dapat melihat teks dan screenshot yang sengaja dikirim. Gambar PNG, WebP atau JPEG hingga 10 MiB dikonversi ke JPEG maksimal 1920 piksel pada sisi terpanjang dan 1 MiB. Data disimpan dalam tabel privat PostgreSQL. Hapus informasi sensitif sebelum berbagi. **Stop sharing** menghapus riwayat dan gambar untuk semua anggota.
+
+Pembaruan cloud memicu refresh melalui sinyal Realtime. Versi lama ditolak jika dua orang menulis bersamaan. Status live mengikuti ID defect, revisi, kasus, attempt dan retest yang dipublikasikan. Versi baru dari laporan lokal tidak menimpa progres cloud untuk referensi yang sama. Perubahan pada referensi tersebut memulai status dari laporan yang baru.
+
+Laporan STLC tetap berupa snapshot yang dipilih pemilik. Bukti cloud dan status live tidak mengubah SQLite, perhitungan kelulusan, atau persetujuan rilis desktop. Catat hasil resmi di desktop sebelum membuat keputusan rilis. Berkas lokal, token lokal, dan skrip tidak disalin otomatis ke cloud.
+
+Untuk penggunaan AI tanpa folder lokal, lihat [MCP cloud](mcp.md#mcp-cloud).

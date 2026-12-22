@@ -164,3 +164,32 @@
   color: var(--accent);
   background: var(--hover);
 }
+.cloudDialog .cloudMcp,
+.cloudDialog .sharedWork {
+  background: var(--sidebar);
+  border: 0;
+  border-radius: 10px;
+  margin-block: 16px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.cloudDialog .cloudMcp {
+  display: revert;
+  width: auto;
+  height: auto;
+}
+.cloudDialog .cloudMcp .mcpDuration {
+  align-items: center;
+}
+.sharedWork summary strong {
+  color: var(--accent);
+  margin-left: 8px;
+  text-transform: capitalize;
+}
+.sharedWork img {
+  display: block;
+  max-width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+  margin-block: 12px;
+}

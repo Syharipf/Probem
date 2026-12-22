@@ -42,3 +42,23 @@
 .mcpSetup section [role="alert"] {
   color: #f1a095;
 }
+.mcpDuration {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  max-width: 330px;
+  gap: 12px;
+}
+.mcpDuration > :is(label, div) {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.reqPage .mcpDuration :is(input, button.pickTrigger) {
+  min-height: 38px;
+  padding-block: 0;
+  font-size: 13px;
+}
+.mcpSetup time {
+  color: var(--bright);
+}

@@ -46,7 +46,7 @@ fn valid_origin(origin: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
-fn config() -> Result<(&'static str, &'static str)> {
+pub(crate) fn config() -> Result<(&'static str, &'static str)> {
     let url = option_env!("PROBEM_SUPABASE_URL")
         .unwrap_or("")
         .trim_end_matches('/');
@@ -56,7 +56,7 @@ fn config() -> Result<(&'static str, &'static str)> {
     }
     Ok((url, key))
 }
-fn client() -> Result<Client> {
+pub(crate) fn client() -> Result<Client> {
     Client::builder()
         .https_only(true)
         .redirect(Policy::none())
@@ -163,7 +163,9 @@ pub async fn cloud_login() -> Result<Value> {
         .map_err(|_| NETWORK)?;
     match settings["external"]["google"].as_bool() {
         Some(true) => {}
-        Some(false) => return Err("Google sign-in is disabled in Supabase. Use email instead.".into()),
+        Some(false) => {
+            return Err("Google sign-in is disabled in Supabase. Use email instead.".into())
+        }
         None => return Err(NETWORK.into()),
     }
     let mut bytes = [0u8; 32];
@@ -315,6 +317,9 @@ fn allowed(name: &str) -> bool {
     matches!(
         name,
         "probem_hub"
+            | "probem_cloud_token"
+            | "probem_finding"
+            | "probem_screenshot"
             | "probem_publish"
             | "probem_open"
             | "probem_invite"

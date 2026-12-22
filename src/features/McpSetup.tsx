@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import type { StageProps } from "./stage";
+import { Picker } from "./requirements/Picker";
 import "./mcpSetup.css";
+
+const timeUnits = new Map([
+  ["Minutes", 1],
+  ["Hours", 60],
+  ["Days", 1440],
+]);
 
 type Setup = { command: string; project: string };
 
-function CopyConfiguration({ value }: { value: string }) {
+export function CopyConfiguration({ value }: { value: string }) {
   const code = useRef<HTMLPreElement>(null);
   const [message, setMessage] = useState("");
   async function copy() {
@@ -45,17 +52,28 @@ function CopyConfiguration({ value }: { value: string }) {
 
 type Access = { file: NonNullable<StageProps["file"]>; role: string };
 
-function ProjectToken({
+export function ProjectToken({
+  cloud = false,
   file,
   write,
   pending,
   setPending,
 }: Pick<Access, "file"> & {
+  cloud?: boolean;
   write: boolean;
   pending: boolean;
   setPending: (value: boolean) => void;
 }) {
   const [token, setToken] = useState("");
+  const [expiresAt, setExpiresAt] = useState<number>();
+  const [duration, setDuration] = useState("24");
+  const [unitName, setUnit] = useState("Hours");
+  const unit = timeUnits.get(unitName)!;
+  const limit = (365 * 24 * 60) / unit;
+  const valid =
+    /^[0-9]+$/.test(duration) &&
+    Number(duration) >= 1 &&
+    Number(duration) <= limit;
   const [message, notify] = useState("");
   const [error, fail] = useState("");
   const [show, reveal] = useState(false);
@@ -66,13 +84,19 @@ function ProjectToken({
     reveal(false);
     try {
       if (issue) {
-        const grant = await file<{ token: string }>("mcp_issue", { write });
+        if (!valid) return;
+        const grant = await file<{ token: string; expiresAt: number }>(
+          "mcp_issue",
+          { write, durationMinutes: Number(duration) * unit },
+        );
         if (!grant?.token) throw new Error("Could not issue a token.");
         setToken(grant.token);
-        notify("Token issued for 24 hours.");
+        setExpiresAt(grant.expiresAt);
+        notify("Token issued.");
       } else {
         await file("mcp_revoke");
         setToken("");
+        setExpiresAt(undefined);
         notify("Project token revoked.");
       }
     } catch (e) {
@@ -94,20 +118,57 @@ function ProjectToken({
     <section>
       <h2>Project token</h2>
       <p>
-        One token per account in this project folder. Issuing a token replaces
-        the previous one and grants the selected access for 24 hours. Changing
-        the checkbox alone does not change an existing token.
+        One token per account in this project. Issuing a token replaces the
+        previous one. Access and lifetime changes apply only when you issue a
+        new token.
       </p>
       <p>
         Set <code>PROBEM_MCP_TOKEN</code> for this MCP server only, then restart
-        the connection. Both read and write access require a token. Issue a new
-        token after moving the folder. Keep it out of chat and shared
-        configuration files.
+        the connection. Both read and write access require a token.{" "}
+        {!cloud && "Issue a new token after moving the folder."} Keep it out of
+        chat and shared configuration files.
       </p>
+      <div className="mcpDuration">
+        <label>
+          Token lifetime
+          <input
+            type="number"
+            min={1}
+            max={limit}
+            step={1}
+            disabled={pending}
+            value={duration}
+            aria-invalid={!valid}
+            onChange={(event) => setDuration(event.target.value)}
+          />
+        </label>
+        <div>
+          Unit
+          <Picker
+            label="Unit"
+            options={[...timeUnits.keys()]}
+            value={unitName}
+            disabled={pending}
+            onChange={setUnit}
+          />
+        </div>
+      </div>
+      {!valid && <p role="alert">Enter a whole number from 1 to {limit}.</p>}
+      {expiresAt && (
+        <p>
+          Issued token expires{" "}
+          <time dateTime={new Date(expiresAt * 1000).toISOString()}>
+            {new Date(expiresAt * 1000).toLocaleString(undefined, {
+              dateStyle: "medium",
+              timeStyle: "long",
+            })}
+          </time>
+        </p>
+      )}
       <div className="mcpTokenActions">
         <button
           className="primary"
-          disabled={pending}
+          disabled={pending || !valid}
           onClick={() => change(true)}
         >
           Issue {write ? "write" : "read-only"} token
@@ -164,11 +225,17 @@ function Configuration({ command, project, role, file }: Setup & Access) {
   return (
     <>
       <p>
-        Connect any harness that supports local MCP over STDIO. The harness
-        starts Probem on the machine that has the executable and project folder.
+        Use the same Probem executable for all projects. Each local MCP
+        connection uses <code>--project</code> to open one folder. This applies
+        to every role. Add a separate server entry and token for each project.
       </p>
       <p>
         Project folder <strong>{project}</strong>
+        <br />
+        Current role{" "}
+        <strong>
+          {role === "lead" ? "QA Lead" : role[0].toUpperCase() + role.slice(1)}
+        </strong>
       </p>
       {(!team || role === "developer" || role === "tester") && (
         <label className="mcpWrite">

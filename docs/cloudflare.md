@@ -2,9 +2,21 @@
 
 Build web membuka **Shared projects** saat pengunjung masuk ke halaman utama. Pemilik tetap mengelola proyek dan menerbitkan laporan lewat desktop. Berkas SQLite, token MCP, dan lampiran lokal tidak diperlukan di server.
 
-## Hubungkan GitHub
+## Memperbarui deployment Probem
 
-1. Selesaikan [penyiapan Supabase](cloud.md), termasuk kedua migrasi SQL.
+[probem.pages.dev](https://probem.pages.dev/) menggunakan Direct Upload. Push ke GitHub menjalankan CI. Untuk menerbitkan build baru dari komputer yang memiliki akses Cloudflare dan konfigurasi Supabase di `.env.local`, jalankan perintah berikut.
+
+```sh
+bun install --frozen-lockfile
+bun run build:pages
+bunx wrangler@4.168.0 pages deploy dist --project-name probem --branch main
+```
+
+Upload hanya isi `dist/`. Jangan menjalankan build desktop di antara build Pages dan upload karena proses itu juga menulis ulang `dist/`.
+
+## Hubungkan GitHub untuk proyek Pages baru
+
+1. Selesaikan [penyiapan Supabase](cloud.md), termasuk ketiga migrasi SQL.
 2. Di **Workers & Pages**, buat proyek Pages dengan integrasi Git dan pilih `Syharipf/Probem`. Gunakan pengaturan berikut.
 
 | Pengaturan | Nilai |

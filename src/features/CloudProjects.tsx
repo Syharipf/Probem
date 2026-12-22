@@ -13,6 +13,7 @@ import type { StageDocument } from "./stlcDocuments";
 import { cloudReports, isCloudReports } from "./cloudReports";
 import { CloudLogin } from "./CloudLogin";
 import "./cloudProjects.css";
+import { SharedWork, type Collaboration } from "./SharedWork";
 
 const roles = {
   lead: "QA Lead",
@@ -25,12 +26,13 @@ type Role = keyof typeof roles;
 type Project = { id: string; name: string; version: number; role: Role };
 type Hub = { projects: Project[]; invites: Omit<Project, "version">[] };
 type Access = { email: string; role: Role };
-type Shared = Project & {
-  reports: StageDocument[];
-  members: Access[];
-  pending: Access[];
-  notes: { author: Role; kind: string; text: string; at: string }[];
-};
+type Shared = Project &
+  Partial<Collaboration> & {
+    reports: StageDocument[];
+    members: Access[];
+    pending: Access[];
+    notes: { author: Role; kind: string; text: string; at: string }[];
+  };
 const actions = { lead: "review", developer: "fix", tester: "test" } as const;
 function Reports({ reports }: { reports: StageDocument[] }) {
   const [index, select] = useState(-1);
@@ -214,13 +216,14 @@ export function CloudProjects({
   function mutate(
     action: string,
     args: Record<string, unknown>,
-    form?: HTMLFormElement,
+    form?: HTMLFormElement | (() => void),
   ) {
     if (!current) return;
     const id = current.id;
     void run(async () => {
       await rpc(action, { p_id: id, ...args });
-      form?.reset();
+      if (typeof form === "function") form();
+      else form?.reset();
       await open(id);
     });
   }
@@ -407,7 +410,23 @@ export function CloudProjects({
                     ))}
                   </>
                 )}
-                <h3>STLC reports · Version {current.version}</h3>
+                {current.board && current.activity ? (
+                  <SharedWork
+                    key={current.id + current.role}
+                    project={current.id}
+                    role={current.role}
+                    version={current.version}
+                    board={current.board}
+                    activity={current.activity}
+                    mutate={mutate}
+                  />
+                ) : (
+                  <p>
+                    Apply the hybrid migration to enable shared defects and
+                    cloud MCP.
+                  </p>
+                )}
+                <h3>Published STLC reports</h3>
                 <Reports reports={current.reports} />
                 <h3>Team notes</h3>
                 {current.notes.map((n, i) => (
@@ -461,8 +480,8 @@ export function CloudProjects({
                   (remove === "project" ? (
                     <div className="cloudRow">
                       <p>
-                        Delete cloud reports, notes and access for everyone?
-                        Local files are unchanged.
+                        Delete cloud reports, shared evidence, notes, tokens and
+                        access for everyone? Local files are unchanged.
                       </p>
                       <button onClick={() => confirm("")}>Cancel</button>
                       <button

@@ -302,14 +302,22 @@ pub(crate) fn mcp_grant(
             if write && !matches!(role.as_str(), "personal" | "tester" | "developer") {
                 return Err("MCP write access requires Personal, Tester or Developer".into());
             }
+            let minutes = match input.get("durationMinutes") {
+                None => 24 * 60,
+                Some(value) => value
+                    .as_i64()
+                    .filter(|m| (1..=365 * 24 * 60).contains(m))
+                    .ok_or("Choose a token lifetime between 1 minute and 365 days.")?,
+            };
             let secret = SaltString::generate(&mut OsRng).to_string();
-            tx.execute(
+            let expires: i64 = tx.query_row(
                 "INSERT OR REPLACE INTO mcp_grants(account,credential,fingerprint,writable,expires)
-                VALUES(?,?,?,?,unixepoch()+86400)",
-                params![account, credential, grant_fingerprint(&tx, &secret)?, write],
+                VALUES(?,?,?,?,unixepoch()+?) RETURNING expires",
+                params![account, credential, grant_fingerprint(&tx, &secret)?, write, minutes * 60],
+                |row| row.get(0),
             )
             .map_err(sql)?;
-            json!({"token":secret})
+            json!({"token":secret,"expiresAt":expires})
         }
         "mcp_revoke" => {
             tx.execute("DELETE FROM mcp_grants WHERE account=?", [&account])
@@ -365,6 +373,47 @@ pub(crate) fn mcp_access(db: &Connection, token: Option<&str>, write: bool) -> R
 }
 
 #[test]
+fn mcp_token_duration_is_checked_before_rotation() {
+    let root = tempfile::tempdir().unwrap();
+    crate::projects::seed_test_projects(root.path());
+    let mut db = super::open(root.path(), "P1").unwrap();
+    for (minutes, seconds) in [(None, 86400), (Some(1), 60), (Some(525600), 31536000)] {
+        let mut request = json!({"write":false});
+        if let Some(minutes) = minutes {
+            request["durationMinutes"] = json!(minutes);
+        }
+        let grant = mcp_grant(&mut db, "P1", "", "mcp_issue", &request).unwrap();
+        let (expires, remaining): (i64, i64) = db
+            .query_row(
+                "SELECT expires, expires-unixepoch() FROM mcp_grants",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(grant["expiresAt"], expires);
+        assert!((seconds - 2..=seconds).contains(&remaining));
+        for bad in [
+            json!(0),
+            json!(-1),
+            json!(525601),
+            json!(1.5),
+            json!("60"),
+            Value::Null,
+        ] {
+            assert!(mcp_grant(
+                &mut db,
+                "P1",
+                "",
+                "mcp_issue",
+                &json!({"write":false,"durationMinutes":bad})
+            )
+            .is_err());
+        }
+        assert!(mcp_access(&db, grant["token"].as_str(), false).is_ok());
+    }
+}
+
+#[test]
 fn mcp_grants_expire_rotate_and_follow_the_account() {
     let root = tempfile::tempdir().unwrap();
     crate::projects::seed_test_projects(root.path());
@@ -386,12 +435,26 @@ fn mcp_grants_expire_rotate_and_follow_the_account() {
     assert!(mcp_access(&db, key, false).is_err());
     let lead = lead["token"].as_str().unwrap();
     let issue = |db: &mut Connection, token: &str, write: bool| {
-        mcp_grant(db, "P1", token, "mcp_issue", &json!({"write":write}))
-            .map(|r| r["token"].as_str().unwrap().to_owned())
+        mcp_grant(
+            db,
+            "P1",
+            token,
+            "mcp_issue",
+            &json!({"write":write,"durationMinutes":90}),
+        )
+        .map(|r| r["token"].as_str().unwrap().to_owned())
     };
     assert!(mcp_access(&db, None, false).is_err());
     assert!(issue(&mut db, lead, true).is_err());
     let read = issue(&mut db, lead, false).unwrap();
+    let remaining: i64 = db
+        .query_row(
+            "SELECT expires-unixepoch() FROM mcp_grants WHERE account='lead'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!((5398..=5400).contains(&remaining));
     assert_eq!(mcp_access(&db, Some(&read), false).unwrap(), "lead");
     assert!(mcp_access(&db, Some(&read), true).is_err());
     let dev = json!({"role":"developer","username":"dev","password":"dev-password"});

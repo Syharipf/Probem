@@ -12,7 +12,7 @@ Akses baca aktif secara bawaan. Untuk mengizinkan penulisan, pilih **Include wri
 
 Semua koneksi, termasuk Personal dan akses baca, wajib memakai token. Setelah memperbarui Probem, hentikan proses MCP lama, buka ulang desktop versi baru, lalu terbitkan token baru. Token lama tidak berlaku pada versi ini.
 
-Untuk proyek tim, masuk dengan akun lokal pemilik token. Di **Project Settings → MCP**, pilih cakupan lalu klik **Issue read-only token** atau **Issue write token**. Gunakan **Copy token** dan simpan sebagai `PROBEM_MCP_TOKEN` di lingkungan proses server MCP untuk proyek ini saja. Gunakan pengelola rahasia klien dan hindari variabel global lintas proyek. Token berlaku 24 jam. Penerbitan ulang menggantikan token sebelumnya. **Revoke my token**, penghapusan akun, dan penggantian kata sandi membatalkan token yang terkait. Jangan tempel token ke chat, argumen CLI, atau repositori.
+Untuk proyek tim, masuk dengan akun lokal pemilik token. Di **Project Settings → MCP**, pilih cakupan lalu klik **Issue read-only token** atau **Issue write token**. Gunakan **Copy token** dan simpan sebagai `PROBEM_MCP_TOKEN` di lingkungan proses server MCP untuk proyek ini saja. Gunakan pengelola rahasia klien dan hindari variabel global lintas proyek. Atur **Token lifetime** dan **Unit** sebelum menerbitkan token. Durasi bawaan 24 jam dapat diubah menjadi 1 menit hingga 365 hari dalam satuan menit, jam, atau hari. Waktu kedaluwarsa ditampilkan dalam zona waktu perangkat. Mengubah isian tidak memperpanjang token yang sudah terbit. Penerbitan ulang menggantikan token sebelumnya. **Revoke my token**, penghapusan akun, dan penggantian kata sandi membatalkan token yang terkait. Jangan tempel token ke chat, argumen CLI, atau repositori.
 
 Untuk proyek tim, konfigurasi desktop menambahkan `--team`. Tambahkan `--write` hanya bila token mengizinkan penulisan. Role ditentukan dari akun yang menerbitkan token.
 
@@ -116,3 +116,13 @@ MCP tidak menyediakan perintah shell, peluncuran script atau runner, persetujuan
 - **Proyek tidak dapat dibuka**. Pastikan `--project` menunjuk ke folder induk `.probem` yang sudah dibuka di desktop. Setelah proyek dipindahkan, ubah jalur konfigurasi dan mulai ulang server.
 - **Alat tulis tidak tersedia**. Periksa apakah server dimulai dengan `--write`. Biarkan mode baca aktif bila hanya ingin meninjau data.
 - **Perubahan tidak langsung muncul di desktop**. Simpan draf lokal terlebih dahulu. Muat ulang proyek dan periksa versi terkini sebelum melanjutkan pengeditan.
+
+## MCP cloud
+
+Buka proyek yang telah dibagikan melalui **Shared with me → Connect AI via cloud MCP**. Salin konfigurasi dan buat token di sana. Setel `PROBEM_MCP_TOKEN` hanya untuk proses server yang dipilih. Salin token sebelum menutup panel. Token cloud berlaku per akun dan proyek, terpisah dari token lokal. Penerbitan token baru, pencabutan akses anggota atau penghentian pembagian membatalkan token lama.
+
+Pasang executable Probem yang dibangun dengan konfigurasi [Supabase](cloud.md) yang sama di perangkat klien. Gunakan jalur absolut bila executable belum ada di PATH. Contoh argumen baca adalah `probem mcp --cloud <uuid-proyek>`. Tidak dibutuhkan folder QA, database SQLite atau akses repo FE/BE.
+
+- Semua anggota dapat memakai `probem_overview`, `probem_get_schema`, `probem_report` (indeks tahap 0–5) dan `probem_list_defects`.
+- Untuk Developer, Tester dan Owner, aktifkan izin tulis saat menerbitkan token dan tambahkan `--write`. Alat `probem_transition_defect` menerima ID seperti `DEF-001` dan `version` terbaru. Satu panggilan memajukan satu tahap hingga Ready for retest.
+- Bukti, screenshot dan catatan tim tidak disediakan melalui alat cloud MCP. Retest dilakukan melalui antarmuka proyek. Persetujuan rilis tetap di desktop.

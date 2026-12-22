@@ -1,7 +1,7 @@
 use super::workspace::PLANNING;
 use serde_json::{json, Value};
 
-fn schema(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+pub(super) fn schema(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     let write = required.contains(&"version");
     json!({
         "name": name,
