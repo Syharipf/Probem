@@ -28,6 +28,6 @@ export type StageProps = {
 };
 
 export const canTest = (role: string) =>
-  role === "personal" || role === "tester";
+  role === "personal" || role === "tester" || role === "lead";
 export const canApprove = (role: string) =>
   role === "personal" || role === "lead";

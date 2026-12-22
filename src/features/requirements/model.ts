@@ -97,6 +97,7 @@ export type AnalysisPatch =
   | { testability: Assessment }
   | { clarifications: Clarification[] };
 export type Store = {
+  accounts?: Store["file"];
   images?: StageProps["images"];
   runner?: StageProps["runner"];
   role: string;

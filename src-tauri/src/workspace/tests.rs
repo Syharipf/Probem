@@ -89,8 +89,8 @@ fn credentials_and_denials_are_project_scoped() {
         "lead"
     );
     assert!(p
-        .call("lead", "requirement", json!({"title":"No"}))
-        .is_err());
+        .call("lead", "requirement", json!({"title":"Lead requirement"}))
+        .is_ok());
     p.tester("draft", json!({"body":"Private"}));
     assert_eq!(read(&other).unwrap(), "");
 }
@@ -306,9 +306,9 @@ fn import_and_bulk_operations_are_atomic_and_scoped() {
     let mut p = Project::new();
     let import = json!({"items":[{"title":"A"},{"title":"B","kind":"Non-Functional"}]});
     assert!(p
-        .call("lead", "requirements_import", import.clone())
+        .call("viewer", "requirements_import", import.clone())
         .is_err());
-    p.tester("requirements_import", import.clone());
+    p.lead("requirements_import", import.clone());
     let saved = p.state();
     for (op, data) in [
         (
@@ -332,8 +332,10 @@ fn import_and_bulk_operations_are_atomic_and_scoped() {
         assert_eq!(p.state(), saved);
     }
     let bulk = json!({"ids":[1,2],"status":"In Review","priority":"High"});
-    assert!(p.call("lead", "requirements_bulk", bulk.clone()).is_err());
-    p.tester("requirements_bulk", bulk);
+    assert!(p
+        .call("developer", "requirements_bulk", bulk.clone())
+        .is_err());
+    p.lead("requirements_bulk", bulk);
     for item in rows(&p.state()["requirements"]) {
         assert_eq!(item["status"], "In Review");
         assert_eq!(item["priority"], "High");
@@ -701,10 +703,10 @@ fn planning_persists_under_project_role_and_version_checks() {
     let mut p = Project::new();
     let payload =
         json!({"section":"resources","rows":[{"title":"Regression","owner":"A","hours":"1.25"}]});
-    assert!(p.call("lead", "planning", payload.clone()).is_err());
+    assert!(p.call("viewer", "planning", payload.clone()).is_err());
     let mut stale = payload.clone();
     stale["version"] = p.state()["version"].clone();
-    p.call("personal", "planning", payload.clone()).unwrap();
+    p.call("lead", "planning", payload.clone()).unwrap();
     assert!(perform(
         &mut p.db,
         p.root.path(),
@@ -990,4 +992,40 @@ fn password_change_is_scoped_to_signed_in_account_and_revokes_sessions() {
         login(&mut p.db, "P1", &data, false).unwrap()["role"],
         "viewer"
     );
+}
+
+#[test]
+fn named_lead_keeps_permissions_and_password() {
+    let mut p = Project::new();
+    login(
+        &mut p.db,
+        "P1",
+        &json!({"role":"lead","password":"testing-pass","lead":"unique-lead-pass"}),
+        true,
+    )
+    .unwrap();
+    p.db.execute("UPDATE users SET role='lead:Syarif' WHERE role='lead'", [])
+        .unwrap();
+    let mut data = json!({"username":"syarif","password":"unique-lead-pass"});
+    let session = login(&mut p.db, "P1", &data, false).unwrap();
+    assert_eq!(session["username"], "Syarif");
+    assert_eq!(session["role"], "lead");
+    assert_eq!(
+        authorize(&p.db, "P1", session["token"].as_str().unwrap()).unwrap(),
+        "lead"
+    );
+    let members = accounts(&mut p.db, "lead", "accounts", &json!({})).unwrap();
+    assert!(members
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|m| m["username"] == "Syarif" && m["role"] == "lead" && m["builtin"] == true));
+    assert!(accounts(&mut p.db, "lead", "remove_account", &data).is_err());
+    data["role"] = json!("tester");
+    assert!(accounts(&mut p.db, "lead", "add_account", &data).is_err());
+    data["username"] = json!("lead");
+    assert!(login(&mut p.db, "P1", &data, false).is_err());
+    data["username"] = json!("Syarif");
+    data["personal"] = json!(true);
+    login(&mut p.db, "P1", &data, false).unwrap();
 }

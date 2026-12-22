@@ -1,3 +1,4 @@
+import { hosted } from "./hosted";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 
@@ -61,7 +62,16 @@ async function previewCatalog(
 }
 
 export function useProjects() {
-  const [catalog, setCatalog] = useState<Catalog>({ items: [], active: null });
+  const [catalog, setCatalog] = useState<Catalog>(
+    hosted
+      ? {
+          items: [
+            { id: "host", name: "Team workspace", open: true, folder: null },
+          ],
+          active: "host",
+        }
+      : { items: [], active: null },
+  );
   const [failure, fail] = useState("");
   const [pending, setPending] = useState(false);
   const lock = useRef(false);

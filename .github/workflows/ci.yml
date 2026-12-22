@@ -53,12 +53,11 @@ jobs:
       - run: bun test tests
       - name: Verify Pages bundle with synthetic settings
         env:
-          VITE_SUPABASE_URL: https://ci-fixture.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
+          VITE_PROBEM_SERVER_URL: https://api.example.org
         run: |
           bun run build:pages
-          grep -Fq 'wss://ci-fixture.supabase.co' dist/_headers
+          grep -Fq 'wss://api.example.org' dist-pages/_headers
       - run: bash supabase/tests/sharing.sh
       # The default Tauri build also runs the TypeScript and Vite build.
       - run: cargo build --locked --manifest-path src-tauri/Cargo.toml
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --locked --features host --manifest-path src-tauri/Cargo.toml

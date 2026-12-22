@@ -1,4 +1,6 @@
+mod guests;
 use crate::domain::*;
+pub(crate) use guests::{guest_access, guest_admin};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 
@@ -11,6 +13,7 @@ use std::{
 };
 #[derive(Clone)]
 struct Session {
+    guest: bool,
     project: String,
     account: String,
     hash: String,
@@ -21,8 +24,15 @@ pub(crate) fn authorize(db: &Connection, project: &str, token: &str) -> Result<S
     if token.is_empty() && super::configured(db)? == false {
         return Ok("personal".into());
     }
-    let sessions = SESSIONS.lock().map_err(|_| "Session unavailable")?;
-    if let Some(session) = sessions.get(token) {
+    let session = SESSIONS
+        .lock()
+        .map_err(|_| "Session unavailable")?
+        .get(token)
+        .cloned();
+    if let Some(session) = session {
+        if session.guest {
+            return guests::authorize_guest(db, project, &session);
+        }
         if session.project == project
             && db
                 .query_row(
@@ -81,14 +91,14 @@ pub(crate) fn accounts(db: &mut Connection, role: &str, op: &str, input: &Value)
                 }
                 let key = format!("{access}:{name}");
                 let hash = hashed(password(input, "password")?)?;
-                let count=tx.execute("INSERT INTO users(role,hash) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM users WHERE substr(role,instr(role,':')+1)=?)",params![key,hash,name]).map_err(sql)?;
+                let count=tx.execute("INSERT INTO users(role,hash) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM users WHERE substr(role,instr(role,':')+1)=? COLLATE NOCASE)",params![key,hash,name]).map_err(sql)?;
                 if count != 1 {
                     return Err("Username already exists".into());
                 }
                 log(&tx, role, op, &key)?;
             }
             "remove_account" => {
-                if tx.execute("DELETE FROM users WHERE instr(role,':')>0 AND substr(role,instr(role,':')+1)=?",[&name]).map_err(sql)?!=1{return Err("Unknown account".into());}
+                if tx.execute("DELETE FROM users WHERE role NOT LIKE 'lead:%' AND instr(role,':')>0 AND substr(role,instr(role,':')+1)=? COLLATE NOCASE",[&name]).map_err(sql)?!=1{return Err("Unknown account".into());}
                 log(&tx, role, op, &name)?;
             }
             _ => return Err("Unknown account operation".into()),
@@ -102,7 +112,7 @@ pub(crate) fn accounts(db: &mut Connection, role: &str, op: &str, input: &Value)
         for entry in stmt.query_map([], |r| r.get::<_, String>(0)).map_err(sql)? {
             let key = entry.map_err(sql)?;
             let (access, name) = key.split_once(':').unwrap_or((&key, &key));
-            list.push(json!({"username":name,"role":access,"builtin":!key.contains(':')}));
+            list.push(json!({"username":name,"role":access,"builtin":access=="lead" || !key.contains(':')}));
         }
     }
     tx.commit().map_err(sql)?;
@@ -153,7 +163,7 @@ pub(crate) fn login(
         };
         let (key, hash): (String, String) = db
             .query_row(
-                "SELECT role,hash FROM users WHERE substr(role,instr(role,':')+1)=?",
+                "SELECT role,hash FROM users WHERE substr(role,instr(role,':')+1)=? COLLATE NOCASE",
                 [name],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
@@ -175,19 +185,22 @@ pub(crate) fn login(
         return Err("Invalid account".into());
     }
     if !setup && input["personal"] == true {
-        if account != "lead" {
+        if role != "lead" {
             return Err("Only the QA lead can remove project passwords".into());
         }
         let tx = db.transaction().map_err(sql)?;
         if tx
-            .execute("DELETE FROM users WHERE role='lead' AND hash=?", [&hash])
+            .execute(
+                "DELETE FROM users WHERE role=? AND hash=?",
+                params![account, hash],
+            )
             .map_err(sql)?
             != 1
         {
             return Err("Sign in again".into());
         }
         tx.execute("DELETE FROM users", []).map_err(sql)?;
-        tx.execute_batch("DROP TABLE IF EXISTS mcp_grants")
+        tx.execute_batch("DROP TABLE IF EXISTS mcp_grants; DROP TABLE IF EXISTS guest_passkeys; DROP TABLE IF EXISTS guest_members; DROP TABLE IF EXISTS guest_invites;")
             .map_err(sql)?;
         log(&tx, role, "personal", "Removed project passwords")?;
         tx.commit().map_err(sql)?;
@@ -199,6 +212,7 @@ pub(crate) fn login(
     SESSIONS.lock().map_err(|_| "Session unavailable")?.insert(
         token,
         Session {
+            guest: false,
             project: project.into(),
             account,
             hash,

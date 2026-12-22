@@ -1,3 +1,5 @@
+> **Arsip Supabase.** Untuk versi saat ini, gunakan [Probem Host](hosting.md).
+
 # Probem di Cloudflare Pages
 
 Build web membuka **Shared projects** saat pengunjung masuk ke halaman utama. Pemilik tetap mengelola proyek dan menerbitkan laporan lewat desktop. Berkas SQLite, token MCP, dan lampiran lokal tidak diperlukan di server.

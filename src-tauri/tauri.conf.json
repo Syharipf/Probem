@@ -2,6 +2,7 @@
   "productName": "Probem",
   "identifier": "com.axiom.qa",
   "build": {
+    "features": ["host"],
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist",
     "beforeDevCommand": "bun run dev"

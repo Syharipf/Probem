@@ -29,7 +29,7 @@ test("developer and tester can hand off a fix for retest", () => {
     const html = renderToStaticMarkup(<Defects {...props(role)} />);
     expect(html).toContain("Mark ready for retest");
     expect(html).toMatch(
-      role === "lead" || role === "viewer"
+      role === "viewer"
         ? /<button[^>]*disabled[^>]*>Mark ready/
         : /<button class="primary">Mark ready/,
     );

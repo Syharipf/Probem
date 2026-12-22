@@ -1,11 +1,15 @@
 mod auth;
+#[cfg(any(feature = "host", test))]
+pub(crate) mod host;
 mod snapshots;
 mod storage;
 #[cfg(test)]
 mod tests;
 
 use crate::{domain::*, plugins};
-pub(crate) use auth::{accounts, authorize, change_password, login, logout, mcp_access, mcp_grant};
+pub(crate) use auth::{
+    accounts, authorize, change_password, guest_admin, login, logout, mcp_access, mcp_grant,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use snapshots::{export, freeze, restore};
@@ -17,6 +21,16 @@ use {
     snapshots::frozen,
     storage::{list, read},
 };
+
+pub(crate) fn workspace_version(db: &Connection) -> Result<Value> {
+    db.query_row(
+        "SELECT coalesce((SELECT json_extract(body, '$.version') FROM live WHERE id=1),0)",
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|v| json!(v))
+    .map_err(sql)
+}
 
 pub(crate) fn configured(db: &Connection) -> Result<Value> {
     db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get::<_, i64>(0))
@@ -33,6 +47,7 @@ pub(crate) fn check_project_access(role: &str, op: &str) -> Result<()> {
             if matches!(
                 op,
                 "read"
+                    | "version"
                     | "mcp_setup"
                     | "mcp_issue"
                     | "mcp_revoke"
@@ -72,7 +87,7 @@ fn check_role(role: &str, op: &str) -> Result<()> {
         "snapshot" | "export" | "backup" | "invalidate" => role,
         _ => return Err("Invalid action".into()),
     };
-    if role != "personal" && role != required {
+    if role != "personal" && role != required && !(role == "lead" && required == "tester") {
         return Err(format!("Requires {required} login"));
     }
     Ok(())
@@ -128,6 +143,8 @@ pub(crate) fn perform(
 
 enum Caller<'a> {
     Desktop(&'a str),
+    #[cfg_attr(not(any(feature = "host", test)), allow(dead_code))]
+    Host(&'a str, &'a str),
     Mcp(Option<&'a str>),
 }
 
@@ -157,7 +174,7 @@ fn perform_inner(
     } else {
         project.to_owned()
     };
-    if mcp && (!portable || identity != project) {
+    if (mcp || matches!(caller, Caller::Host(..))) && (!portable || identity != project) {
         return Err("Project changed. Reconnect.".into());
     }
     let project = identity.as_str();
@@ -167,6 +184,10 @@ fn perform_inner(
     let access;
     let role = match caller {
         Caller::Desktop(role) => role,
+        Caller::Host(session, token) => {
+            access = authorize(&tx, session, token)?;
+            access.as_str()
+        }
         Caller::Mcp(token) => {
             access = mcp_access(&tx, token, true)?;
             access.as_str()

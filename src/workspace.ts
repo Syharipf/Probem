@@ -1,3 +1,4 @@
+import { hosted, hostCall } from "./hosted";
 import { invoke } from "@tauri-apps/api/core";
 export type EventRow = {
   id: number;
@@ -202,7 +203,14 @@ export type Workspace = {
   draft: string;
   quality: string[];
 };
-export type Session = { role: string; username?: string; token: string };
+export type Session = {
+  role: string;
+  username?: string;
+  token: string;
+  guest?: boolean;
+  passkey?: boolean;
+  name?: string;
+};
 export type Payload = Record<string, unknown>;
 export function call<T>(
   project: string,
@@ -210,6 +218,7 @@ export function call<T>(
   op: string,
   data: Payload = {},
 ) {
+  if (hosted) return hostCall<T>(token, op, data);
   return invoke<T>("workspace", { project, token, op, data });
 }
 export type Project = string;

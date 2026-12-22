@@ -1,3 +1,5 @@
+> **Arsip Supabase.** Untuk versi saat ini, gunakan [Probem Host](hosting.md).
+
 # Berbagi proyek Probem
 
 Probem desktop membagikan salinan laporan STLC per proyek. Penerima bisa melihat waktu publikasi, versi, progres, hambatan, dan enam tahap pengujian. Perubahan lokal baru terlihat setelah pemilik memilih **Review update → Publish update**. Tombol **Refresh** memuat versi terbaru yang sudah dipublikasikan.

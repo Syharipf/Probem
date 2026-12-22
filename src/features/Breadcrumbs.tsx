@@ -1,3 +1,4 @@
+import { available, hosted } from "../hosted";
 import { useState, useRef, useLayoutEffect, useId } from "react";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 import { stages, overview, settings, type Menu } from "../navigation";
@@ -121,7 +122,7 @@ export function Breadcrumbs({
           </button>
         )}
         {branch.menu
-          ? branch.menu[2]?.map((name) =>
+          ? branch.menu[2]?.filter(available).map((name) =>
               entry(name, child === name, false, () =>
                 navigate({
                   stage: branch.stage,
@@ -131,22 +132,25 @@ export function Breadcrumbs({
               ),
             )
           : group
-            ? group.menus.map((m) =>
-                entry(m[0], menu === m, !!m[2], () =>
-                  m[2]
-                    ? open({ stage: group.name, menu: m })
-                    : navigate({ stage: group.name, menu: m }),
-                ),
-              )
+            ? group.menus
+                .filter(([page]) => available(page))
+                .map((m) =>
+                  entry(m[0], menu === m, !!m[2], () =>
+                    m[2]
+                      ? open({ stage: group.name, menu: m })
+                      : navigate({ stage: group.name, menu: m }),
+                  ),
+                )
             : [
                 ...stages.map((s) =>
                   entry(s.name, stage === s.name, true, () =>
                     open({ stage: s.name }),
                   ),
                 ),
-                entry(settings[0], menu === settings, true, () =>
-                  open({ menu: settings }),
-                ),
+                !hosted &&
+                  entry(settings[0], menu === settings, true, () =>
+                    open({ menu: settings }),
+                  ),
               ]}
       </div>
     );

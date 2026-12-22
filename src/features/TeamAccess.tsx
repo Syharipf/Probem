@@ -20,7 +20,7 @@ export function TeamAccess({
   disabled,
 }: {
   close: () => void;
-  sharing: () => void;
+  sharing?: () => void;
   request: NonNullable<Store["file"]>;
   session: Session;
   change: (session?: Session) => void;
@@ -76,128 +76,154 @@ export function TeamAccess({
       close={close}
       error={error}
     >
-      <h2>Cloud sharing</h2>
-      <p>Share reviewed STLC reports with people on other devices.</p>
-      <button className="primary" disabled={busy || disabled} onClick={sharing}>
-        Invite member
-      </button>
-      <h2>Local accounts</h2>
-      <p>
-        Accounts are local to this project folder. Everyone on the team can read
-        project data and download reports.
-      </p>
-      <dl className="teamRoles">
-        <dt>QA Lead</dt>
-        <dd>
-          Manage accounts, approve baselines, confirm readiness and sign
-          releases.
-        </dd>
-        <dt>Tester</dt>
-        <dd>Plan and run tests, log defects and verify fixes.</dd>
-        <dt>Developer</dt>
-        <dd>Triage defects and mark fixes ready for retest.</dd>
-        <dt>Viewer</dt>
-        <dd>Read project data without making changes.</dd>
-      </dl>
-      {setup ? (
-        <p>
-          Team access requires an account token for MCP and disables repository
-          integration. Keep both passwords safe. You will be signed in as{" "}
-          <b>lead</b>.
-        </p>
-      ) : (
-        <>
-          <h2>Accounts</h2>
-          {members.map((m) => (
-            <div className="teamMember" key={m.username}>
-              <b>{m.username}</b> {labels[m.role]}
-              {!m.builtin &&
-                (pending === m.username ? (
-                  <>
-                    <button disabled={busy} onClick={() => confirmRemoval("")}>
-                      Cancel
-                    </button>
-                    <button
-                      disabled={busy || disabled}
-                      onClick={() =>
-                        submit("remove_account", { username: m.username })
-                      }
-                    >
-                      Confirm removal
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    disabled={busy}
-                    onClick={() => confirmRemoval(m.username)}
-                  >
-                    Remove
-                  </button>
-                ))}
+      <div className="teamAccessPanel">
+        {sharing && (
+          <section className="teamInvite">
+            <h2>Invite by link</h2>
+            <p>
+              Choose a role and share a single-use link. Guests can join without
+              a password.
+            </p>
+            <button
+              className="primary"
+              disabled={busy || disabled}
+              onClick={sharing}
+            >
+              Host workspace
+            </button>
+          </section>
+        )}
+        <section>
+          <h2>Project roles</h2>
+          <dl className="teamRoles">
+            <dt>QA Lead</dt>
+            <dd>
+              All Tester permissions, plus managing access, approving baselines,
+              confirming readiness and signing releases.
+            </dd>
+            <dt>Tester</dt>
+            <dd>Plan and run tests, log defects and verify fixes.</dd>
+            <dt>Developer</dt>
+            <dd>Triage defects and mark fixes ready for retest.</dd>
+            <dt>Viewer</dt>
+            <dd>Read project data without making changes.</dd>
+          </dl>
+        </section>
+        {lead && (
+          <section>
+            <h2>Local accounts · {members.length}</h2>
+            <p>Password access for this project folder.</p>
+            <div className="teamAccounts">
+              {members.map((m) => (
+                <div className="teamMember" key={m.username}>
+                  <b>{m.username}</b>
+                  <span>{labels[m.role]}</span>
+                  {!m.builtin &&
+                    (pending === m.username ? (
+                      <>
+                        <button
+                          disabled={busy}
+                          onClick={() => confirmRemoval("")}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          disabled={busy || disabled}
+                          onClick={() =>
+                            submit("remove_account", { username: m.username })
+                          }
+                        >
+                          Confirm removal
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        disabled={busy}
+                        onClick={() => confirmRemoval(m.username)}
+                      >
+                        Remove
+                      </button>
+                    ))}
+                </div>
+              ))}
             </div>
-          ))}
-          <h2>Add account</h2>
-        </>
-      )}
-      <form
-        className="teamForm"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const data = Object.fromEntries(new FormData(form));
-          if (setup) data.role = "lead";
-          void submit(setup ? "setup" : "add_account", data, form);
-        }}
-      >
-        <fieldset disabled={busy || disabled}>
-          {setup ? (
-            <label>
-              QA Lead password · username lead
-              <input
-                type="password"
-                required
-                minLength={10}
-                name="lead"
-                autoComplete="new-password"
-              />
-            </label>
-          ) : (
-            <>
+          </section>
+        )}
+        <details>
+          <summary>
+            {setup ? "Set up local passwords (optional)" : "Add local account"}
+          </summary>
+          {setup && (
+            <p>
+              Use different passwords for lead and tester. You’ll sign in as
+              lead. Enabling password access disables repository integration and
+              requires an account token for MCP.
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const data = Object.fromEntries(new FormData(form));
+              if (setup) data.role = "lead";
+              void submit(setup ? "setup" : "add_account", data, form);
+            }}
+          >
+            <fieldset disabled={busy || disabled}>
+              {setup ? (
+                <label>
+                  QA Lead password · username lead
+                  <input
+                    type="password"
+                    required
+                    minLength={10}
+                    name="lead"
+                    autoComplete="new-password"
+                  />
+                </label>
+              ) : (
+                <>
+                  <label>
+                    Username
+                    <input
+                      name="username"
+                      required
+                      maxLength={48}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <label>
+                    Role
+                    <select name="role" defaultValue="developer">
+                      <option value="developer">Developer</option>
+                      <option value="viewer">Viewer</option>
+                      <option value="tester">Tester</option>
+                    </select>
+                  </label>
+                </>
+              )}
               <label>
-                Username
+                {setup ? "Tester password · username tester" : "Password"}
                 <input
-                  name="username"
+                  type="password"
+                  name="password"
                   required
-                  maxLength={48}
-                  autoComplete="off"
+                  minLength={10}
+                  autoComplete="new-password"
+                  placeholder="At least 10 characters"
                 />
               </label>
-              <label>
-                Role
-                <select name="role" defaultValue="developer">
-                  <option value="developer">Developer</option>
-                  <option value="viewer">Viewer</option>
-                  <option value="tester">Tester</option>
-                </select>
-              </label>
-            </>
-          )}
-          <label>
-            {setup ? "Tester password · username tester" : "Password"}
-            <input
-              type="password"
-              name="password"
-              required
-              minLength={10}
-              autoComplete="new-password"
-              placeholder="At least 10 characters"
-            />
-          </label>
-          <button className="primary" disabled={busy || disabled}>
-            {busy ? "Saving…" : setup ? "Enable team access" : "Create account"}
-          </button>
-        </fieldset>
-      </form>
+              <button className="primary" disabled={busy || disabled}>
+                {busy
+                  ? "Saving…"
+                  : setup
+                    ? "Enable local passwords"
+                    : "Create account"}
+              </button>
+            </fieldset>
+          </form>
+        </details>
+      </div>
     </SideEditor>
   );
 }

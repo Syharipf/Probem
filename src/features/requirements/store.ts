@@ -1,3 +1,4 @@
+import { hosted } from "../../hosted";
 import { canTest } from "../stage";
 import {
   call,
@@ -78,7 +79,8 @@ export function desktopStore(project: string, session: Session): Store {
     async importRows(items) {
       await request("requirements_import", { items });
     },
-    file: request,
+    accounts: request,
+    file: hosted ? undefined : request,
     images: () => request("runner_images"),
     runner: (op, profile, image) => request("runner_" + op, { profile, image }),
   };

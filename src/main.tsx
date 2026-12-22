@@ -1,3 +1,4 @@
+import { hosted, available } from "./hosted";
 import { AccountMenu } from "./features/AccountMenu";
 import { RemoveProject } from "./features/RemoveProject";
 import { Breadcrumbs, type Position } from "./features/Breadcrumbs";
@@ -289,7 +290,7 @@ function Navigation({
     if (children)
       return group(
         name,
-        children.map((child) => (
+        children.filter(available).map((child) => (
           <button
             key={child}
             aria-current={
@@ -320,7 +321,9 @@ function Navigation({
       {stages.map(({ name, menus, icon: Icon }) =>
         group(
           name,
-          menus.map((menu) => item(menu, name)),
+          menus
+            .filter(([page]) => available(page))
+            .map((menu) => item(menu, name)),
           position.stage === name,
           <Icon />,
           onDownload && (
@@ -336,7 +339,7 @@ function Navigation({
           ),
         ),
       )}
-      <div className="bottom">{item(settings)}</div>
+      {!hosted && <div className="bottom">{item(settings)}</div>}
     </nav>
   );
 }
@@ -402,7 +405,9 @@ function App() {
             <img src="/probem.svg" width="24" height="24" alt="" />
             Probem
           </div>
-          <Projects remove={remove} guarded={guarded} manager={manager} />
+          {!hosted && (
+            <Projects remove={remove} guarded={guarded} manager={manager} />
+          )}
           <Navigation
             onDownload={workPage ? setReport : undefined}
             key={id}
@@ -477,6 +482,10 @@ function App() {
                 positions[key]?.child ?? positions[key]?.menu[0] ?? "Overview"
               }
               go={(page) => {
+                if (!available(page)) {
+                  manager.fail("Open this tool in Probem desktop.");
+                  return;
+                }
                 if (
                   page === "MCP" ||
                   page === "Repositories" ||

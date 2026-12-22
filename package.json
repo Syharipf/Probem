@@ -5,12 +5,15 @@
   "scripts": {
     "dev": "vite --port 1420 --strictPort",
     "build": "tsc && vite build",
-    "build:pages": "tsc && vite build --mode pages",
+    "build:host": "tsc && vite build --mode hosted",
+    "host": "cargo run --locked --manifest-path src-tauri/Cargo.toml --features host -- host",
+    "build:pages": "tsc && vite build --mode pages --outDir dist-pages",
     "web": "bun run build && vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans": "^5.3.1",
+    "@simplewebauthn/browser": "^14.2.0",
     "@supabase/supabase-js": "^2.121.0",
     "@tauri-apps/api": "~2.12.0",
     "lucide-react": "^1.94.0",

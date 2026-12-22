@@ -82,6 +82,13 @@ pub async fn workspace(
         .path()
         .app_data_dir()
         .map_err(|_| "Storage unavailable")?;
+    #[cfg(feature = "host")]
+    if op == "logout" && !token.is_empty() {
+        let owner = token.clone();
+        tauri::async_runtime::spawn_blocking(move || crate::host::signed_out(&owner))
+            .await
+            .map_err(|_| "Cannot stop host")?;
+    }
     let mut db = open(&root, &project)?;
     if op == "configured" {
         return configured(&db);
@@ -95,6 +102,36 @@ pub async fn workspace(
         return Ok(json!(true));
     }
     check_project_access(&role, &op)?;
+    #[cfg(feature = "host")]
+    if matches!(
+        op.as_str(),
+        "host_start"
+            | "host_stop"
+            | "host_status"
+            | "invite_create"
+            | "invite_list"
+            | "invite_revoke"
+    ) {
+        if !matches!(role.as_str(), "personal" | "lead") {
+            return Err("Only the QA lead can manage hosting.".into());
+        }
+        let directory = data_dir(&db)?;
+        if directory.file_name() != Some(".probem".as_ref()) {
+            return Err("Open a project folder before hosting.".into());
+        }
+        if op.starts_with("invite_") {
+            return guest_admin(&mut db, &op, &data);
+        }
+        let folder = directory.parent().ok_or("Missing folder")?.to_owned();
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::host::control(folder, &op, token)
+        })
+        .await
+        .map_err(|_| "Cannot manage host")?;
+    }
+    if op == "version" {
+        return workspace_version(&db);
+    }
     if op == "change_password" {
         return change_password(&mut db, &project, &token, &data);
     }
@@ -159,8 +196,8 @@ pub async fn workspace(
         authorize(&db, &project, &token)?;
     }
     if action == "import" {
-        if role == "lead" || live(&db)?["ready"] != true {
-            return Err("Requires tester and readiness".into());
+        if live(&db)?["ready"] != true {
+            return Err("Confirm readiness first".into());
         }
         let Some(report) = choose_report(&app, &project).await? else {
             return Ok(json!("Import cancelled"));
@@ -169,9 +206,6 @@ pub async fn workspace(
         data["raw"] = json!(report);
     }
     if matches!(action, "run" | "cancel") {
-        if role == "lead" {
-            return Err("Requires tester".into());
-        }
         if action == "cancel" {
             runner::cancel(&project)?;
             return Ok(json!("Cancellation requested"));

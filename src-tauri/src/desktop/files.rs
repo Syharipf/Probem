@@ -139,8 +139,11 @@ impl FileAction<'_> {
         let mut output = None;
         match op {
             "attach_requirement" | "import_requirements_file" => {
-                if role != "personal" && (role != "tester" || live(self.db)?["approved"] == true) {
-                    return Err("Requires an editable tester workspace.".into());
+                if role != "personal"
+                    && (!matches!(role.as_str(), "lead" | "tester")
+                        || live(self.db)?["approved"] == true)
+                {
+                    return Err("Requires an editable workspace.".into());
                 }
                 if op == "attach_requirement" && input.get("drop").is_some() {
                     let path = take_drop(field(input, "drop")?)?;
@@ -153,8 +156,8 @@ impl FileAction<'_> {
                 }
             }
             "attach_finding" => {
-                if !matches!(role.as_str(), "personal" | "tester") {
-                    return Err("Only testers can attach evidence.".into());
+                if !matches!(role.as_str(), "personal" | "tester" | "lead") {
+                    return Err("Only testers and QA leads can attach evidence.".into());
                 }
             }
             "preview_attachment" => {

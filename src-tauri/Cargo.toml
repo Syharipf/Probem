@@ -23,6 +23,10 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2.8"
 rusqlite = { version = "0.40", features = ["bundled", "backup"] }
+axum = { optional = true, version = "0.8", features = ["ws"] }
+tokio = { optional = true, version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "process", "signal", "io-util"] }
+include_dir = { version = "0.7", optional = true }
+webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui"] }
 
 [profile.dev]
 debug = 0
@@ -31,5 +35,6 @@ debug = 0
 tempfile = "3"
 
 [features]
-default = ["custom-protocol"]
+default = ["custom-protocol", "host"]
 custom-protocol = ["tauri/custom-protocol"]
+host = ["dep:include_dir", "dep:axum", "dep:tokio"]

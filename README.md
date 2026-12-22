@@ -7,7 +7,7 @@ Probem (pro-bem) adalah workspace untuk mengelola seluruh siklus pengujian softw
 ## Mulai menggunakan Probem
 
 - **Desktop** — [Jalankan aplikasi](#menjalankan-desktop) dan buka folder proyek dengan Ctrl+O. Untuk pengujian lintas layanan, pilih **Dedicated QA Repository** di **Project Settings → Repositories**.
-- **Web** — [Masuk ke Probem](https://probem.syharipf.my.id/), [buka laporan bersama](docs/cloud.md) atau [siapkan Cloudflare Pages](docs/cloudflare.md). Pemilik proyek menentukan kapan laporan baru dipublikasikan.
+- **Web self-hosted** — [Jalankan Probem Host](docs/hosting.md) untuk membuka proyek lokal di perangkat lain. Browser menerima perubahan tersimpan lewat WebSocket.
 - **MCP** — [Hubungkan klien AI](docs/mcp.md) dengan token khusus proyek. Akses awal hanya baca.
 
 ## Dokumentasi
@@ -37,7 +37,7 @@ cargo run --manifest-path src-tauri/Cargo.toml
 
 Dari direktori `src-tauri`, cukup jalankan `cargo run`. Fitur default `custom-protocol` menyertakan hasil build React dalam aplikasi. Port 1420 boleh tertutup. Build pertama memerlukan dependensi frontend dan Rust.
 
-Untuk pengembangan dengan hot reload, jalankan `bun run tauri dev` dari direktori utama. Tauri CLI menjalankan Vite di `localhost:1420` dan Cargo tanpa fitur default. Pengelolaan proyek lokal memerlukan aplikasi desktop. Untuk mencoba laporan di browser, ikuti [panduan web](docs/cloud.md).
+Untuk pengembangan dengan hot reload, jalankan `bun run tauri dev` dari direktori utama. Tauri CLI menjalankan Vite di `localhost:1420` dan Cargo tanpa fitur default. Pengelolaan proyek lokal memerlukan aplikasi desktop. Untuk mencoba laporan di browser, ikuti [panduan web](docs/hosting.md).
 
 ## Navigasi saat ini
 
@@ -45,17 +45,17 @@ Buka [peta menu dan keputusan workflow](docs/navigation.md). Halaman **Analysis 
 
 ### Proyek bersama
 
-Lihat [login Google atau email dan undangan per proyek](docs/cloud.md). Overview merangkum progres tes, hambatan dan keputusan rilis untuk PM atau PO. Publikasi laporan dilakukan manual.
+Buka **Host workspace → Start Server** untuk membagikan undangan sekali pakai tanpa kata sandi. Ikuti [panduan hosting](docs/hosting.md) untuk membagikan akses lewat HTTPS. Overview merangkum progres tes, hambatan dan keputusan rilis untuk PM atau PO.
 
 ### Akses tim lokal
 
 Di menu akun kanan atas, pilih **My profile** untuk mengatur nama tampilan dan warna avatar di perangkat ini. Akun tim juga dapat memilih **Change password** atau **Sign out**. Setelah kata sandi berubah, masuk kembali dengan kata sandi baru.
 
-Buka folder proyek di desktop, pilih **avatar kanan atas → Team access**, lalu buat dua kata sandi berbeda untuk akun bawaan `lead` dan `tester`. Setelah masuk sebagai QA Lead, buka kembali **Team access** untuk membuat atau mencabut akun bernama. Bagikan kredensial kepada masing-masing anggota melalui saluran pribadi.
+Untuk akses dengan kata sandi opsional, pilih **avatar kanan atas → Team access → Set up local passwords**, lalu buat dua kata sandi berbeda untuk akun bawaan `lead` dan `tester`. Setelah masuk sebagai QA Lead, buka kembali **Team access** untuk membuat atau mencabut akun bernama. Bagikan kredensial kepada masing-masing anggota melalui saluran pribadi.
 
 | Peran | Wewenang |
 |---|---|
-| QA Lead | Mengelola akun, menyetujui baseline, mengonfirmasi readiness, memberi waiver dan menandatangani keputusan rilis |
+| QA Lead | Semua hak Tester, mengelola akun, menyetujui baseline, mengonfirmasi readiness, memberi waiver dan menandatangani keputusan rilis |
 | Tester | Menyusun rencana, menjalankan pengujian, mencatat defect dan memverifikasi hasil retest |
 | Developer | Memperbarui defect hingga Ready for Retest |
 | Viewer | Membaca data dan mengunduh laporan |
@@ -66,7 +66,7 @@ Semua peran dapat membaca data proyek. Pembatasan berlaku di aplikasi. Akses lan
 
 Di **Execution**, pilih hasil pengujian untuk membandingkan hasil aktual dengan ekspektasi. Tambahkan screenshot atau log melalui **Attach file**. Di **Defects**, pilih **Log defect** untuk menghubungkan kegagalan terbaru dengan langkah reproduksi, pemilik, dan tingkat keparahan.
 
-Lampiran tersimpan lokal dengan batas 10 MiB per berkas dan 50 berkas per catatan. Lampiran lokal tidak diunggah otomatis. Tim dapat membagikan screenshot secara terpisah melalui [Live defects](docs/cloud.md#kolaborasi-lintas-perangkat). Gunakan data uji dan hapus informasi sensitif sebelum merekam bukti.
+Lampiran tersimpan lokal dengan batas 10 MiB per berkas dan 50 berkas per catatan. Lampiran lokal tidak diunggah otomatis. Gunakan data uji dan hapus informasi sensitif sebelum merekam bukti.
 
 Di desktop, proyek folder memakai `.probem/workspace.sqlite`. Proyek tanpa folder tetap memakai `com.axiom.qa/<project>/workspace.sqlite` di direktori data aplikasi. Simpan salinan backup di perangkat terpisah. Draf yang belum disimpan hilang saat keluar. Draf, bukti teks dan ekspor tidak dienkripsi oleh aplikasi. Hindari memasukkan rahasia.
 

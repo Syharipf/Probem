@@ -1,0 +1,8 @@
+{
+  "name": "probem",
+  "pages_build_output_dir": "dist-pages",
+  "compatibility_date": "2025-09-01",
+  "kv_namespaces": [
+    { "binding": "HOSTS", "id": "6351e68ff373413189a51d11962d4ea8" }
+  ]
+}

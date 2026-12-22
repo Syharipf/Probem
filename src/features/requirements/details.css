@@ -425,7 +425,47 @@ main:has(.reqPage:not([hidden])) {
 .sideEditor .editorBody > .reqPicker {
   margin-bottom: 16px;
 }
+.teamAccessPanel {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.teamAccessPanel :is(section, details) {
+  min-width: 0;
+}
+.teamAccessPanel section {
+  display: grid;
+  gap: 10px;
+}
+.teamAccessPanel :is(h2, p) {
+  margin: 0;
+}
+.teamAccessPanel h2, .teamAccessPanel summary {
+  color: var(--bright);
+  font-size: 14px;
+  font-weight: 600;
+}
+.teamAccessPanel :is(.teamInvite, details) {
+  padding: 16px;
+  background: var(--hover);
+  border-radius: 10px;
+}
+.teamInvite button {
+  justify-self: start;
+}
+.teamAccessPanel summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.teamAccessPanel details[open] :is(summary, p) {
+  margin-bottom: 14px;
+}
+.teamAccounts {
+  display: grid;
+  gap: 6px;
+}
 .teamRoles {
+  margin: 0;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 12px 18px;
@@ -446,15 +486,28 @@ main:has(.reqPage:not([hidden])) {
   gap: 12px;
   align-items: center;
   min-height: 42px;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--canvas);
   flex-wrap: wrap;
+}
+.teamMember span {
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--hover);
+  font-size: 12px;
 }
 .teamMember button:first-of-type {
   margin-left: auto;
 }
-.teamForm {
-  margin-top: 18px;
+@media (max-width: 440px) {
+  .teamRoles {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .teamRoles dd + dt {
+    margin-top: 8px;
+  }
 }
 
 .reqPage

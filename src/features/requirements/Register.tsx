@@ -1,3 +1,4 @@
+import { hosted, useLiveVersion } from "../../hosted";
 import { adapters } from "../execution/adapters";
 import { StageDownloads } from "../StageDownloads";
 import { Overview } from "../Overview";
@@ -398,27 +399,50 @@ export function Register({
     });
     return ok && !cancelled;
   }
+  const remoteVersion = useLiveVersion(session?.token, store.file);
+  const behind =
+    remoteVersion !== undefined && data && remoteVersion > (data.version ?? 0);
+  useEffect(() => {
+    if (behind && !busy && !editing && !pendingDraft && !error)
+      void command("read");
+  }, [behind, busy, editing, pendingDraft, error, remoteVersion]);
   if (!data) return <div role="status">{error || "Loading requirements…"}</div>;
   const shared = {
     items: all,
     selected: focusRequirement,
     select: focus,
     locked: !mutable,
-    temporary: !store.file,
+    temporary: !hosted && !store.file,
     busy,
     showDetails,
     error,
   };
   return (
     <>
+      {hosted && remoteVersion === undefined && (
+        <p role="status">
+          Connecting to the workspace… Reload to sign in again if your session
+          expired.
+        </p>
+      )}
+      {behind && error && !editing && !pendingDraft && (
+        <button disabled={busy} onClick={() => void command("read")}>
+          Reload latest version
+        </button>
+      )}
+      {behind && (editing || pendingDraft) && (
+        <p role="status">
+          New changes available. Copy your draft before closing the editor to
+          load the latest version.
+        </p>
+      )}
       {accountSlot && (
         <AccountMenu
           slot={accountSlot}
-          workspace={data.workspace}
           project={project}
           projectId={projectId}
           session={session}
-          request={store.file}
+          request={store.accounts ?? store.file}
           change={changeSession}
           disabled={blocked || pendingDraft}
         />
@@ -434,7 +458,7 @@ export function Register({
           visible={page === view}
           w={data.workspace}
           busy={busy}
-          temporary={!store.file}
+          temporary={!hosted && !store.file}
           role={store.role}
           act={command}
           go={go}
@@ -465,12 +489,12 @@ export function Register({
       )}
       {overview && (
         <Overview
-          viewer={store.role==="viewer"}
+          viewer={store.role === "viewer"}
           onDownload={() => setReport("All stages")}
           workspace={data.workspace}
           go={go}
           project={project}
-          temporary={!store.file}
+          temporary={!hosted && !store.file}
         />
       )}
       <div hidden={!criteria} className="register">
@@ -519,7 +543,7 @@ export function Register({
           section={section}
           data={data}
           busy={busy}
-          temporary={!store.file}
+          temporary={!hosted && !store.file}
           error={error}
           draft={drafts[section]}
           change={(draft) => {
@@ -543,7 +567,7 @@ export function Register({
           data={data}
           draft={scopeDraft}
           change={setScopeDraft}
-          temporary={!store.file}
+          temporary={!hosted && !store.file}
           busy={busy}
           error={error}
           save={async (scope) => {
@@ -560,7 +584,7 @@ export function Register({
         <div hidden={!trace} className="register">
           <Traceability
             data={data}
-            temporary={!store.file}
+            temporary={!hosted && !store.file}
             project={project}
             busy={busy}
             error={error}
@@ -667,7 +691,7 @@ export function Register({
           </div>
         </div>
         <div className="contextLine">
-          {store.file ? (
+          {hosted || store.file ? (
             <span>
               {project} · {session?.username ?? "Saved locally"}
             </span>

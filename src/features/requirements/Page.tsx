@@ -1,3 +1,5 @@
+import { deviceKey, loginWithPasskey } from "../passkey";
+import { hosted, projectSlug } from "../../hosted";
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LocalProject } from "../../projects";
@@ -82,13 +84,34 @@ function Details({
 }: Omit<Props, "active" | "guarded"> & {
   guard: (dirty: boolean) => void;
 }) {
-  const id = isTauri() ? project?.id : undefined;
+  const id = hosted || isTauri() ? project?.id : undefined;
   const [configured, configure] = useState<boolean>();
   const [auth, authorize] = useState<Session>();
   const [busy, setBusy] = useState("");
   const [error, fail] = useState("");
+  const [pendingInvite, setInvite] = useState("");
+  function readInvite() {
+    const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
+    if (!invite) return false;
+    history.replaceState(null, "", location.pathname + location.search);
+    fail("");
+    setInvite(invite);
+    return true;
+  }
   useEffect(() => {
     if (!id) return;
+    if (hosted) {
+      configure(true);
+      if (!readInvite()) {
+        try {
+          const device = localStorage.getItem(deviceKey());
+          if (device) void access({ device });
+        } catch {
+          /* Private browsing can still use a one-time invite. */
+        }
+      }
+      return;
+    }
     let live = true;
     call<boolean>(id, "", "configured")
       .then((value) => {
@@ -105,11 +128,25 @@ function Details({
     };
   }, [id]);
   useEffect(() => {
-    if (id && auth?.token)
+    if (!hosted || auth) return;
+    window.addEventListener("hashchange", readInvite);
+    return () => window.removeEventListener("hashchange", readInvite);
+  }, [auth]);
+  useEffect(() => {
+    if (id && auth?.token && !auth.guest)
       return () => {
         void call(id, auth.token, "logout").catch(() => {});
       };
   }, [id, auth]);
+  useEffect(() => {
+    if (!auth || !hosted) return;
+    function ended() {
+      authorize(undefined);
+      fail("Session ended. Reopen the workspace or ask the host for access.");
+    }
+    window.addEventListener("probem-session-ended", ended);
+    return () => window.removeEventListener("probem-session-ended", ended);
+  }, [auth]);
   const store = useMemo(
     () => (id ? auth && desktopStore(id, auth) : previewFor(project?.handle)),
     [id, auth, project?.handle],
@@ -119,10 +156,45 @@ function Details({
     setBusy("login");
     fail("");
     try {
-      authorize(await call<Session>(id, "", "login", data));
+      const op =
+        hosted && data.invite
+          ? "join"
+          : hosted && data.device
+            ? "resume"
+            : "login";
+      const result: Session & { device?: string } =
+        hosted && data.passkey
+          ? await loginWithPasskey()
+          : await call<Session>(id, "", op, data);
+      const session: Session = {
+        token: result.token,
+        role: result.role,
+        username: result.username,
+        name: result.name,
+        guest: result.guest,
+        passkey: result.passkey,
+      };
+      if (op === "join") {
+        try {
+          if (result.device) localStorage.setItem(deviceKey(), result.device);
+          else localStorage.removeItem(deviceKey());
+        } catch {
+          /* Storage is optional for the current session. */
+        }
+      }
+      setInvite("");
+      authorize(session);
       configure(true);
     } catch (e) {
-      fail(String(e));
+      if (data.device && String(e).includes("expired, used or revoked")) {
+        try {
+          if (localStorage.getItem(deviceKey()) === data.device)
+            localStorage.removeItem(deviceKey());
+        } catch {
+          /* Storage may be unavailable. */
+        }
+        fail("Temporary access ended. Use a passkey or ask for a new invite.");
+      } else fail(String(e));
     } finally {
       setBusy("");
     }
@@ -131,7 +203,14 @@ function Details({
     return (
       <div className="reqLogin">
         {error && <div role="alert">{error}</div>}
-        {configured && <Login project={project} busy={busy} act={access} />}
+        {configured && (
+          <Login
+            project={project}
+            busy={busy}
+            act={access}
+            invite={pendingInvite}
+          />
+        )}
       </div>
     );
   return (
@@ -140,6 +219,22 @@ function Details({
         key={auth?.role}
         session={auth}
         changeSession={(session) => {
+          if (!session && auth?.guest && id) {
+            try {
+              localStorage.removeItem(deviceKey());
+            } catch {
+              /* Local storage unavailable. */
+            }
+            void call(
+              id,
+              auth.token,
+              auth.passkey ? "logout" : "guest_logout",
+            ).catch(() => {
+              fail(
+                "Device sign-out could not be confirmed. Ask the host to revoke access.",
+              );
+            });
+          }
           configure(true);
           authorize(session);
           fail("");
@@ -150,10 +245,12 @@ function Details({
         view={view}
         showDetails={showDetails}
         store={store}
-        project={project?.name ?? "Workspace"}
+        project={
+          hosted ? projectSlug || "main" : (project?.name ?? "Workspace")
+        }
         guard={guard}
         accountSlot={accountSlot}
-        projectId={id}
+        projectId={hosted ? projectSlug || "main" : id}
       />
     )
   );

@@ -3,6 +3,8 @@
 mod cloud;
 mod desktop;
 mod domain;
+#[cfg(feature = "host")]
+mod host;
 mod mcp;
 mod plugins;
 mod portable;
@@ -14,7 +16,16 @@ use desktop::workspace;
 
 fn main() {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() == Some("mcp".as_ref()) {
+    let command = args.next();
+    #[cfg(feature = "host")]
+    if command.as_deref() == Some("host".as_ref()) {
+        if let Err(error) = host::run(args) {
+            eprintln!("Probem Host: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if command.as_deref() == Some("mcp".as_ref()) {
         if let Err(error) = mcp::run(args) {
             eprintln!("Probem MCP: {error}");
             std::process::exit(1);
@@ -35,6 +46,12 @@ fn main() {
             cloud::cloud_watch,
             cloud::cloud_rpc
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Probem");
+        .build(tauri::generate_context!())
+        .expect("failed to build Probem")
+        .run(|_, _event| {
+            #[cfg(feature = "host")]
+            if matches!(_event, tauri::RunEvent::Exit) {
+                host::shutdown()
+            }
+        });
 }

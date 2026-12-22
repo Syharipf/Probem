@@ -249,7 +249,7 @@ export function Defects(props: StageProps) {
         <p>
           {role === "developer"
             ? "Update the defect status through Ready for retest. A tester records the result."
-            : "Only testers can log defects and record retest results."}
+            : "Testers and QA leads can log defects and record retest results."}
         </p>
       ) : adding ? (
         <SideEditor title="Log a defect" busy={busy} close={reset}>

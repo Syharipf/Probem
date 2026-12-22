@@ -343,7 +343,7 @@ export function Execution(props: StageProps) {
       {recording && (!s.ready || !canTest(role)) && (
         <p>
           {!canTest(role)
-            ? "A tester session is required to record results."
+            ? "A Tester or QA Lead session is required to record results."
             : "Confirm the environment in Readiness before saving results."}
         </p>
       )}

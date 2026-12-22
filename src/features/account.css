@@ -166,3 +166,53 @@
     right: 8px;
   }
 }
+.hostInstructions {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hostInstructions p {
+  margin: 0;
+}
+.hostStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hostStatus::before {
+  content: "";
+  flex: 0 0 8px;
+  height: 8px;
+  background: #9396a0;
+  border-radius: 50%;
+}
+.hostStatus[data-live="true"]::before {
+  background: #80cfb8;
+}
+.guestInvites,
+.guestInvites label,
+.guestRow div {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.guestInvites:empty {
+  display: none;
+}
+.guestRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--panel, #202126);
+  padding: 10px;
+  border-radius: 8px;
+}
+.guestRow div {
+  gap: 2px;
+}
+.guestRow button {
+  flex-shrink: 0;
+}
