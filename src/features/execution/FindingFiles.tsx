@@ -5,6 +5,7 @@ import type { StageProps } from "../stage";
 type Props = {
   file: StageProps["file"];
   ids?: string[];
+  showEmpty?: boolean;
   disabled?: boolean;
   edit?: (files: string[]) => void;
   append?: (id: string) => Promise<boolean>;
@@ -12,6 +13,7 @@ type Props = {
 export function FindingFiles({
   file,
   ids = [],
+  showEmpty,
   disabled,
   edit,
   append,
@@ -20,7 +22,7 @@ export function FindingFiles({
   const [pending, wait] = useState(false);
   const [preview, show] = useState<{ id: string; url: string }>();
   const writable = !!file && !!(edit || append);
-  if (!ids.length && !writable) return null;
+  if (!ids.length && !writable) return showEmpty ? <p>No supporting files attached.</p> : null;
   async function run(action: () => Promise<void>) {
     if (pending) return;
     wait(true);

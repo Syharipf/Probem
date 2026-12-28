@@ -123,12 +123,14 @@ function EvidenceAnalysis({ stage, attempts }: { stage: StageProps; attempts: At
 export function AttemptDetails({
   stage,
   readOnly,
+  showEmptyFiles,
   attempt: a,
   test,
   onDirtyChange,
 }: {
   stage: StageProps;
   readOnly?: boolean;
+  showEmptyFiles?: boolean;
   attempt: Attempt;
   test?: Case;
   onDirtyChange?: (dirty: boolean) => void;
@@ -162,6 +164,7 @@ export function AttemptDetails({
       </div>
       <FindingFiles
         file={stage?.file}
+        showEmpty={showEmptyFiles}
         ids={a.attachments}
         disabled={stage?.busy}
         append={
@@ -297,8 +300,7 @@ export function EvidencePreview({
         </section>}
         <section className="evidencePreviewDetails">
           <h3>Recorded evidence</h3>
-          <AttemptDetails stage={stage} attempt={attempt} test={test} onDirtyChange={onDirtyChange} />
-          {!attempt.attachments?.length && <p>No supporting files attached.</p>}
+          <AttemptDetails showEmptyFiles stage={stage} attempt={attempt} test={test} onDirtyChange={onDirtyChange} />
         </section>
       </div>
     </SideEditor>

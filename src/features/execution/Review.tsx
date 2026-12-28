@@ -249,6 +249,7 @@ export function DefectPreview({
           <h3>Supporting files</h3>
           <FindingFiles
             file={file}
+            showEmpty
             ids={defect.attachments}
             disabled={busy}
             append={
@@ -261,7 +262,6 @@ export function DefectPreview({
                 : undefined
             }
           />
-          {!defect.attachments?.length && <p>No supporting files attached.</p>}
         </div>
 
         <section className="defectPreviewSection">
@@ -598,59 +598,62 @@ export function Defects(props: StageProps) {
             <button onClick={() => { search(""); show("all"); }}>Clear filters</button>
           </p>
         )}
-        {!!filtered.length && <div ref={defectList} className="scrollRegion defectList" role="region" aria-label="Defect results" tabIndex={0}>{filtered.map((d) => {
-          const current = currentRevision(d);
-          const age = defectAge(d);
-          const reopens = d.history?.filter(event => event.status === "reopened").length ?? 0;
-          const isSelected = selectedId === d.id;
-          return (
-            <article className={`defectRow${isSelected ? " selected" : ""}`} key={d.id}>
-                <div>
-                  <small>
-                    {defectId(d.id)} · A{d.attempt} ·
-                    Revision {d.revision ?? s.revision}
-                  </small>
-                  <b>{d.title}</b>
-                  <small>{current ? label(d.case) : "Case " + d.case}
-                    {age !== null && ` · ${d.status === "closed" ? "Closed after" : "Open"} ${age} d`}{reopens > 0 && ` · Reopened ${reopens}`}
-                  </small>
-                </div>
-                <span>
-                  <small>Owner</small>
-                  {d.owner || "Unassigned"}
-                  {d.assigneeId && <small>Assigned to {assigneeName(members, d.assigneeId)}</small>}
-                </span>
-                <span
-                  data-outcome={
-                    d.severity === "Critical" || d.severity === "High"
-                      ? "fail"
-                      : undefined
-                  }
-                >
-                  <small>Severity</small>
-                  {d.severity || "Unrated"}
-                  {d.priority && <small>Priority {d.priority}</small>}
-                </span>
-                <strong
-                  data-outcome={d.status === "closed" ? "pass" : "blocked"}
-                >
-                  <small>Status</small>
-                  {d.status.replaceAll("-", " ")}
-                </strong>
-                <button
-                  type="button"
-                  className="defectPreviewButton"
-                  aria-label={`Preview ${defectId(d.id)}: ${d.title}`}
-                  aria-pressed={isSelected}
-                  disabled={adding || (previewDirty && !isSelected)}
-                  title={previewDirty && !isSelected ? "Save or cancel defect detail edits first." : undefined}
-                  onClick={(event) => openPreview(d, event.currentTarget)}
-                >
-                  Preview
-                </button>
-            </article>
-          );
-        })}</div>}
+        {!!filtered.length && <div ref={defectList} className="scrollRegion defectList" role="region" aria-label="Defect results" tabIndex={0}>
+          <table aria-label="Defects" role="table">
+            <thead role="rowgroup"><tr role="row">
+              {["Summary", "Owner", "Assign to", "Severity", "Status", "Action"].map(column =>
+                <th key={column} scope="col" role="columnheader">{column}</th>)}
+            </tr></thead>
+            <tbody role="rowgroup">{filtered.map((d) => {
+              const current = currentRevision(d);
+              const age = defectAge(d);
+              const reopens = d.history?.filter(event => event.status === "reopened").length ?? 0;
+              const isSelected = selectedId === d.id;
+              return (
+                <tr role="row" className={`defectRow${isSelected ? " selected" : ""}`} key={d.id}>
+                  <td role="cell">
+                    <small>
+                      {defectId(d.id)} · A{d.attempt} ·
+                      Revision {d.revision ?? s.revision}
+                    </small>
+                    <b>{d.title}</b>
+                    <small>{current ? label(d.case) : "Case " + d.case}
+                      {age !== null && ` · ${d.status === "closed" ? "Closed after" : "Open"} ${age} d`}{reopens > 0 && ` · Reopened ${reopens}`}
+                    </small>
+                  </td>
+                  <td role="cell" data-label="Owner">{d.owner || "Unassigned"}</td>
+                  <td role="cell" data-label="Assign to">{assigneeName(members, d.assigneeId)}</td>
+                  <td role="cell" data-label="Severity"
+                    data-outcome={
+                      d.severity === "Critical" || d.severity === "High"
+                        ? "fail"
+                        : undefined
+                    }
+                  >
+                    {d.severity || "Unrated"}
+                    {d.priority && <small>Priority {d.priority}</small>}
+                  </td>
+                  <td role="cell" data-label="Status"
+                    data-outcome={d.status === "closed" ? "pass" : "blocked"}
+                  >
+                    {d.status.replaceAll("-", " ")}
+                  </td>
+                  <td role="cell"><button
+                    type="button"
+                    className="defectPreviewButton"
+                    aria-label={`Preview ${defectId(d.id)}: ${d.title}`}
+                    aria-pressed={isSelected}
+                    disabled={adding || (previewDirty && !isSelected)}
+                    title={previewDirty && !isSelected ? "Save or cancel defect detail edits first." : undefined}
+                    onClick={(event) => openPreview(d, event.currentTarget)}
+                  >
+                    Preview
+                  </button></td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        </div>}
       </section>
       {selected && <DefectPreview
         members={members}

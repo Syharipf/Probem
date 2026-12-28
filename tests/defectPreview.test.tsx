@@ -48,6 +48,10 @@ test("Defects exposes an explicit accessible Preview action for each row", () =>
   const html = renderToStaticMarkup(<Defects {...props} />);
 
   expect(html).toContain('aria-label="Preview DEF-007: Search fails for a long encoded account name"');
+  for (const column of ["Summary", "Owner", "Assign to", "Severity", "Status", "Action"]) {
+    expect(html).toContain(`>${column}</th>`);
+  }
+  expect(html).toContain('data-label="Assign to">Unassigned</td>');
   expect(html).toContain('aria-pressed="false"');
   expect(html).toContain(">Preview</button>");
   expect(html).not.toContain("<details class=\"defectRow\"");

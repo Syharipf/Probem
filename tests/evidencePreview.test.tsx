@@ -102,3 +102,18 @@ test("Evidence preview shows clear empty states for missing test and attachments
   expect(html).toContain("No text evidence recorded.");
   expect(html).toContain("No supporting files attached.");
 });
+
+test("empty evidence shows either an upload action or a read-only message", () => {
+  const stage = stageProps();
+  stage.file = async () => null;
+  const render = () => renderToStaticMarkup(
+    <EvidencePreview stage={stage} attempt={attempt} test={testCase} close={() => {}} dirty={false} onDirtyChange={() => {}} />,
+  );
+  const editable = render();
+  expect(editable).toContain("Attach file");
+  expect(editable).not.toContain("No supporting files attached.");
+  stage.role = "viewer";
+  const readOnly = render();
+  expect(readOnly).not.toContain("Attach file");
+  expect(readOnly).toContain("No supporting files attached.");
+});
