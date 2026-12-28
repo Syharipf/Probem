@@ -83,16 +83,22 @@
   border-radius: 0;
   margin-bottom: 4px;
   color: var(--muted);
-  padding: 4px var(--search-inset);
+  padding: 5px calc(var(--search-inset) - 4px);
   gap: var(--search-icon-gap);
 }
 .reqPage .pickSearch input[role="combobox"] {
+  flex: 1;
+  min-width: 0;
   padding: 6px 0;
   background: none;
   border: none;
   outline: none;
 }
 .reqPage .pickSearch button {
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  margin-inline: -6px;
   padding: 0;
 }
 .reqPicker .reqStatus:before {

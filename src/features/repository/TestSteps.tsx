@@ -1,12 +1,17 @@
 import { Plus, X } from "lucide-react";
 import { useRef } from "react";
 import { stepLines } from "./steps";
+import "./test-steps.css";
 
 export function TestSteps({
+  label = "Test steps",
+  required = true,
   value,
   disabled,
   onChange,
 }: {
+  label?: string;
+  required?: boolean;
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
@@ -28,9 +33,9 @@ export function TestSteps({
     replace(index, [], Math.max(0, index - 1));
   }
   return (
-    <div className="planWide testSteps" role="group" aria-label="Test steps">
+    <div className="planWide testSteps" role="group" aria-label={label}>
       <div className="reqHeader">
-        <strong>Test steps *</strong>
+        <strong>{label}{required ? " *" : " (optional)"}</strong>
         {!disabled && (
           <button
             type="button"
@@ -48,7 +53,7 @@ export function TestSteps({
               <textarea
                 aria-label={"Step " + (i + 1)}
                 rows={1}
-                required={steps.length === 1}
+                required={required && steps.length === 1}
                 readOnly={disabled}
                 value={line}
                 placeholder="Describe the action"

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { TestSteps } from "../src/features/repository/TestSteps";
 import { DefectControls, defectFields, defectPayload } from "../src/features/execution/DefectDetails";
 import { DefectPreview, Defects } from "../src/features/execution/Review";
 import type { Defect } from "../src/features/execution/defectModel";
@@ -87,7 +88,7 @@ test("defect preview shows metadata, long text, linked evidence and existing act
   expect(html).toContain("TC-12 · Account lookup");
   expect(html).toContain("qa-owner@example.test");
   expect(html).toContain("Steps to reproduce");
-  expect(html).toContain("3. Search and inspect the complete result list");
+  expect(html).toContain("<ol><li>Open the search page</li><li>Paste a 4,000-character account name</li><li>Search and inspect the complete result list</li></ol>");
   expect(html).toContain("Workaround");
   expect(html).toContain("Original failure · A4");
   expect(html).toContain("Search returns an incomplete result list for the long account name.");
@@ -136,4 +137,18 @@ test("defect assignment uses project account IDs and leaves free-text ownership 
   expect(controls([])).not.toContain('aria-label="Assign to"');
   expect(defectPayload(value)).toMatchObject({ assigneeId: "account-1", owner: defect.owner });
   expect(defectPayload({ ...value, assigneeId: "" })).toMatchObject({ assigneeId: null, owner: defect.owner });
+});
+
+test("reproduction rows accept multiline drafts while test case steps remain required", () => {
+  const props = { disabled: false, onChange: () => {} };
+  const html = renderToStaticMarkup(<TestSteps {...props} label="Steps to reproduce" required={false}
+    value={"Failed at step 2 · Submit order\nActual result · Timeout"} />);
+  expect(html).toContain("Steps to reproduce (optional)");
+  expect(html).toContain("Add step");
+  expect(html).toContain('aria-label="Remove step 2"');
+  expect(html).toContain('>Failed at step 2 · Submit order</textarea>');
+  expect(html).toContain('>Actual result · Timeout</textarea>');
+  const empty = renderToStaticMarkup(<TestSteps {...props} label="Steps to reproduce" required={false} value="" />);
+  expect(empty).not.toContain("required=");
+  expect(renderToStaticMarkup(<TestSteps {...props} value="" />)).toContain("required=");
 });

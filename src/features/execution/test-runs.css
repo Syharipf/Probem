@@ -2,7 +2,6 @@
 .testRuns .stageCard { margin-block: .8rem; }
 .runAssignments { max-height: 17rem; overflow: auto; }
 .runAssignment { display: grid; grid-template-columns: 1fr minmax(10rem, 1fr); align-items: center; gap: .7rem; }
-.runAssignment input[type="checkbox"] { width: auto; }
 .runAssignments > button { text-align: start; }
 .runAssignments > button[aria-pressed="true"] { background: var(--panel); outline: 1px solid currentColor; }
 .runProgress, .runComparison { display: flex; gap: .85rem; flex-wrap: wrap; }

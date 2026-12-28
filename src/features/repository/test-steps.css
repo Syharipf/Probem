@@ -1,0 +1,32 @@
+.testSteps ol {
+  padding-left: 26px;
+  margin: 8px 0;
+}
+.testSteps li::marker {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.testSteps li > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.reqPage .testSteps textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  field-sizing: content;
+  padding: 9px 10px;
+}
+.testSteps strong {
+  color: var(--bright);
+  font-weight: 550;
+}
+.testSteps li {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.testSteps li + li {
+  margin-block-start: 6px;
+}

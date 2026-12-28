@@ -1,7 +1,5 @@
 .defectDetails, .defectFlags, .defectExport { display: grid; gap: 10px; margin-block: 12px; }
 .defectExport, .defectFilters { display: flex; flex-wrap: wrap; gap: 8px; }
-.defectFlags label { display: flex; align-items: center; gap: 8px; }
-.defectFlags input[type="checkbox"] { width: auto; }
 .defectLinkPicker { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .defectLinks { display: grid; gap: 6px; margin: 0; padding-inline-start: 20px; }
 .defectDetails .execContext p { white-space: pre-wrap; }

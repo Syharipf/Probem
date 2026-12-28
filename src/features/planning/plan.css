@@ -95,7 +95,7 @@
 .planFields label span {
   color: var(--accent);
 }
-.reqPage .planFields :is(input:not([type="checkbox"], [type="search"]), button.pickTrigger) {
+.reqPage .planFields :is(input:not([type="checkbox"], [type="search"], [role="combobox"]), button.pickTrigger) {
   height: 36px;
   padding-inline: 12px;
 }

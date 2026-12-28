@@ -64,14 +64,20 @@
 .reqPage
   .execPage
   .execPair
-  :is(input:not([type="checkbox"], [role="combobox"]), button.pickTrigger) {
+  :is(input:not([type="checkbox"], [type="search"], [role="combobox"]), button.pickTrigger) {
   height: 36px;
   padding-inline: 12px;
 }
-.reqPage .execPage form label.execCheck {
+.reqPage .execPage label:has(> input[type="checkbox"]) {
   display: flex;
-  gap: 10px;
   align-items: center;
+  gap: 8px;
+}
+.execPage label > input[type="checkbox"] {
+  flex: none;
+}
+.reqPage .execPage form label.execCheck {
+  gap: 10px;
   padding: 7px 0;
   font-size: 13px;
 }

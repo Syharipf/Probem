@@ -1,3 +1,5 @@
+import { TestSteps } from "../repository/TestSteps";
+import { stepLines } from "../repository/steps";
 import { NextStep } from "../NextStep";
 import { SideEditor } from "../SideEditor";
 import { FindingFiles } from "./FindingFiles";
@@ -236,9 +238,13 @@ export function DefectPreview({
           {defect.retest !== undefined && <div><dt>Retest attempt</dt><dd>A{defect.retest}</dd></div>}
         </dl>
 
-        <section className="defectPreviewSection">
+        <section className="defectPreviewSection testSteps">
           <h3>Steps to reproduce</h3>
-          <p>{defect.reproduction?.trim() ? defect.reproduction : "No reproduction steps recorded."}</p>
+          {defect.reproduction?.trim() ? (
+            <ol>{stepLines(defect.reproduction).filter(line => line.trim()).map((line, index) => (
+              <li key={index}>{line}</li>
+            ))}</ol>
+          ) : <p>No reproduction steps recorded.</p>}
         </section>
         {(defect.knownIssue || defect.foundInProduction) && <p className="defectPreviewFlags">
           {[defect.knownIssue && "Known issue for release", defect.foundInProduction && "Found in production"].filter(Boolean).join(" · ")}
@@ -505,17 +511,13 @@ export function Defects(props: StageProps) {
               </section>
               <section className="defectCreateGroup">
                 <h2>Reproduction and attachments</h2>
-                <label>
-                  Steps to reproduce (optional)
-                  <textarea
-                    rows={3}
-                    value={reproduction}
-                    onChange={(e) => describe(e.target.value)}
-                    placeholder={
-                      "1. Open the sign-in page\n2. Enter valid credentials\n3. Select Sign in"
-                    }
-                  />
-                </label>
+                <TestSteps
+                  label="Steps to reproduce"
+                  required={false}
+                  value={reproduction}
+                  disabled={busy}
+                  onChange={describe}
+                />
                 {reproduction.trim() && !validText(reproduction) && (
                   <small role="alert">Use up to 4096 UTF-8 bytes.</small>
                 )}
