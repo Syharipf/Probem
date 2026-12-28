@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { SideEditor } from "../SideEditor";
 import { FindingFiles } from "./FindingFiles";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
@@ -82,9 +83,7 @@ export function Readiness(props: StageProps) {
               resolved questions and a mandatory case.
             </p>
             <footer>
-              <button onClick={() => go("Scope & Objectives")}>
-                Review scope
-              </button>
+              <NextStep onClick={() => go("Scope & Objectives")}>Review scope</NextStep>
               <button onClick={() => go("Traceability")}>Traceability</button>
               <button
                 disabled={temporary || busy || !lead || guarded || dirty}

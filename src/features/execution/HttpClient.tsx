@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { isPerformance, isCaseReady } from "../caseTypes";
 import { useEffect, useState } from "react";
 import { executionReady, type StageProps } from "../stage";
@@ -70,9 +71,7 @@ export function HttpClient({
   }
   if (!cases.length)
     return (
-      <button onClick={() => go("Test Cases")}>
-        Create a non-latency test case →
-      </button>
+      <NextStep onClick={() => go("Test Cases")}>Create a non-latency test case</NextStep>
     );
   const disabled = busy || sending;
   return (

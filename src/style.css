@@ -992,3 +992,45 @@ summary:hover {
     }
   }
 }
+
+button.nextStep {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 35px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--canvas));
+  color: var(--bright);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+button.nextStep svg {
+  color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+button.nextStep:enabled:hover {
+  background: color-mix(in srgb, var(--accent) 12%, var(--canvas));
+  border-color: var(--accent);
+}
+button.nextStep:enabled:active {
+  background: color-mix(in srgb, var(--accent) 20%, var(--canvas));
+}
+button.nextStep:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+button.nextStep:disabled {
+  cursor: default;
+  border-color: var(--border);
+}
+@media (prefers-reduced-motion: reduce) {
+  button.nextStep, button.nextStep svg { transition: none; }
+}

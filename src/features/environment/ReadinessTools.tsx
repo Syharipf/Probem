@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { useEffect, useRef, useState } from "react";
 import { canApprove, canTest, type StageProps } from "../stage";
 import { checkEnvironmentRecord, latestEnvironmentCheck, type CheckKind } from "./EnvironmentTools";
@@ -79,7 +80,7 @@ export function ReadinessTools(props: StageProps) {
       }}>
         {configurations.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
       </select></label>}
-      <button type="button" onClick={() => go("Configuration")}>Review environment</button>
+      <NextStep onClick={() => go("Configuration")}>Review environment</NextStep>
       {file && canTest(role) && (running
         ? <button type="button" onClick={() => cancellation.current?.abort()}>Stop after current check</button>
         : <button type="button" onClick={() => void run()}

@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { RecordEmpty } from "../Records";
 import { TestSteps } from "./TestSteps";
 import { SideEditor } from "../SideEditor";
@@ -317,9 +318,7 @@ function Records({
       )}
       {run && <SuiteRun {...run} state={s} act={act} go={go} busy={busy} close={() => setRun(undefined)} canRecord={canTest(role)} />}
       {(section === "tools" || section === "scripts") && (
-        <button onClick={() => go("Tools & Integrations")}>
-          Open Tools &amp; Integrations →
-        </button>
+        <NextStep onClick={() => go("Tools & Integrations")}>Open Tools &amp; Integrations</NextStep>
       )}
       {draft && (
         <SideEditor
@@ -559,12 +558,9 @@ function Records({
         </SideEditor>
       )}
       {unavailable && !frozen && (
-        <button onClick={() => go(procedures ? "Details" : "Test Cases")}>
-          {procedures
+        <NextStep onClick={() => go(procedures ? "Details" : "Test Cases")}>{procedures
             ? "Create a requirement first"
-            : "Create a test case first"}{" "}
-          →
-        </button>
+            : "Create a test case first"}</NextStep>
       )}
       {records.length > 0 && (
         <label className="reqSearch">

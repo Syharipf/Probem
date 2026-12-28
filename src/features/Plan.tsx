@@ -1,3 +1,4 @@
+import { NextStep } from "./NextStep";
 import { type Props, actions } from "./actions";
 import { useState } from "react";
 export function Plan(props: Props) {
@@ -69,7 +70,7 @@ export function Plan(props: Props) {
         <footer>
           {s.approved
             ? button("Start revision", "revise", {}, lead)
-            : <button onClick={()=>props.go("Test cases")}>Continue to test cases →</button>}
+            : <NextStep onClick={()=>props.go("Test cases")}>Continue to test cases</NextStep>}
         </footer>
         {s.approved && (
           <p>

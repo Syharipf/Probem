@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { isCaseReady, isPerformance, matchesCaseVersion, releaseRole } from "../caseTypes";
 import { useEffect, useState } from "react";
 import { time } from "../../workspace";
@@ -197,7 +198,7 @@ function Decision({
               <span data-outcome={c.status === "Met" ? "Go" : c.status === "Waived" ? "Conditional" : "No-go"}>{c.status}{c.invalidWaiver && " · Invalid or expired waiver"}</span>
             </div>
           ))}
-          <button onClick={() => go("Entry & Exit Criteria")}>Review exit criteria</button>
+          <NextStep onClick={() => go("Entry & Exit Criteria")}>Review exit criteria</NextStep>
         </section>
       )}
       {gates ? (
@@ -291,9 +292,7 @@ function Decision({
             {conditionsMissing && <p>Save current conditions with an owner and due date for Conditional sign-off.</p>}
             {approvalsMissing && <p>Record separate QA Lead and Product owner approvals for this decision.</p>}
             {review}
-            <button onClick={() => go("Quality Gates")}>
-              Review quality gates
-            </button>
+            <NextStep onClick={() => go("Quality Gates")}>Review quality gates</NextStep>
           </section>
         </>
       )}

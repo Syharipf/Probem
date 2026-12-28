@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { useState } from "react";
 import type { Case } from "../../workspace";
 import type { StageProps } from "../stage";
@@ -51,10 +52,10 @@ export function SuiteRun({
           <>
             {current ? <SuiteProcedure test={current} steps={current.steps || detail?.notes} preconditions={current.preconditions || detail?.value} /> : <p>Case no longer exists.</p>}
             {current && blocks && <p role="status">This case is awaiting review.</p>}
-            {!state.ready && <button onClick={() => go("Readiness")}>Review environment readiness</button>}
-            {suspended && <button onClick={() => go("Entry & Exit Criteria")}>Review suspended testing</button>}
+            {!state.ready && <NextStep onClick={() => go("Readiness")}>Review environment readiness</NextStep>}
+            {suspended && <NextStep onClick={() => go("Entry & Exit Criteria")}>Review suspended testing</NextStep>}
             {current && performance && (
-              <p>Record this performance case by importing its report in Execution. <button onClick={() => go("JMeter")}>Open JMeter</button></p>
+              <p>Record this performance case by importing its report in Execution. <NextStep onClick={() => go("JMeter")}>Open JMeter</NextStep></p>
             )}
             {current && !performance && !blocks && (
               <form onSubmit={async (event) => {

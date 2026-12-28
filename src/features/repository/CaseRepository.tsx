@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { ChevronRight, Copy, Download, FileUp, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { priorities, type Case, type Payload, type Requirement } from "../../workspace";
@@ -330,7 +331,7 @@ export function CaseRepository({ w: { state }, file, visible, busy, role, tempor
         </table>
       </div> : <div className="stageCard">
         <p>{cases.length ? "No matching test cases." : "No test cases yet."}</p>
-        {!active.length && <button type="button" onClick={() => go("Details")}>Open Requirements</button>}
+        {!active.length && <NextStep onClick={() => go("Details")}>Open Requirements</NextStep>}
       </div>}
       {draft && !shared && <SideEditor title={draft.id ? caseName(draft.id) + " · Test case" : "Add test case"}
         busy={busy || localBusy} close={() => { change(undefined); moveFocus(); }}>

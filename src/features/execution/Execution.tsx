@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { FindingFiles } from "./FindingFiles";
 import { isCaseReady, isPerformance, releaseRole } from "../caseTypes";
 import { TargetPicker, type EnvironmentTarget } from "../environment/TargetPicker";
@@ -240,9 +241,7 @@ function RecordResult({
       </footer>
     </form>
   ) : (
-    <button onClick={() => go("Test Cases")}>
-      Create a non-latency test case →
-    </button>
+    <NextStep onClick={() => go("Test Cases")}>Create a non-latency test case</NextStep>
   );
 }
 
@@ -312,9 +311,7 @@ function Adapter({
           ))}
         </details>
       ) : (
-        <button onClick={() => go("Test Cases")}>
-          Create a {latency ? "latency" : "non-latency"} case →
-        </button>
+        <NextStep onClick={() => go("Test Cases")}>Create a {latency ? "latency" : "non-latency"} case</NextStep>
       )}
       <form
         onSubmit={async (e) => {
@@ -474,9 +471,7 @@ export function Execution(props: StageProps) {
       <div className="reqHeader">
         <h1>{page}</h1>
         {page !== "Readiness" && (
-          <button onClick={() => go("Readiness")}>
-            {s.ready ? "Ready" : executionReady(s) ? "Readiness override" : "Confirm readiness"} →
-          </button>
+          <NextStep onClick={() => go("Readiness")}>{s.ready ? "Ready" : executionReady(s) ? "Readiness override" : "Confirm readiness"}</NextStep>
         )}
       </div>
       <div className="contextLine">
@@ -498,7 +493,7 @@ export function Execution(props: StageProps) {
             <strong>{pendingEntry.length} entry {pendingEntry.length === 1 ? "criterion" : "criteria"} pending</strong>
             {pendingEntry.map(c => <p key={c.index}>{c.row.title} · {c.status}{c.actual !== undefined ? " · Actual " + Number(c.actual.toFixed(2)) : ""}</p>)}
           </>}
-          <button onClick={() => go("Entry & Exit Criteria")}>Review planning criteria</button>
+          <NextStep onClick={() => go("Entry & Exit Criteria")}>Review planning criteria</NextStep>
         </div>
       )}
       {page === "Readiness" ? (
@@ -517,9 +512,7 @@ export function Execution(props: StageProps) {
             ) : (
               <p>
                 Open a personal desktop project to send a local request.{" "}
-                <button onClick={() => go("Manual API")}>
-                  Record a manual result
-                </button>
+                <NextStep onClick={() => go("Manual API")}>Record a manual result</NextStep>
               </p>
             )
           ) : adapters[page] ? (

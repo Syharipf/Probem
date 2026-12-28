@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { useEffect, useMemo, useState } from "react";
 import type { Case, Payload } from "../../workspace";
 import { SideEditor } from "../SideEditor";
@@ -314,8 +315,8 @@ export function TestRuns(props: StageProps) {
         {!!variants.length && <div>Data set<Picker label="Run data set" value={dataset} options={variants.map(row => row.id)}
           display={id => variants.find(row => row.id === id)?.title ?? id} onChange={selectDataset} disabled={busy || captureDirty} /></div>}
         {test && !isCaseReady(test) && <p>Review and approve the test case before recording a result.</p>}
-        {test && isPerformance(test) && <button onClick={() => go("Performance Testing")}>Open performance adapters</button>}
-        {currentRun && !executionReady(state) && <button onClick={() => go("Readiness")}>Review environment readiness</button>}
+        {test && isPerformance(test) && <NextStep onClick={() => go("Performance Testing")}>Open performance adapters</NextStep>}
+        {currentRun && !executionReady(state) && <NextStep onClick={() => go("Readiness")}>Review environment readiness</NextStep>}
       </section>
       {test && writable && active && run.status === "Open" && eligibleDataset && isCaseReady(test) && !isPerformance(test) &&
         <Capture key={JSON.stringify([run.id,test.id,test.version,dataset,captureKey])} props={props} run={run} test={test}

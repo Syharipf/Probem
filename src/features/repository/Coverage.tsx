@@ -1,3 +1,4 @@
+import { NextStep } from "../NextStep";
 import { useMemo, useState } from "react";
 import { Download, Search } from "lucide-react";
 import type { StageProps } from "../stage";
@@ -52,7 +53,7 @@ export function Coverage({w:{state}, file, loadCoverageTrend, go}:StageProps) {
       <button aria-pressed={scoped} onClick={()=>setScoped(true)}>In scope</button>
     </div></div>
     <div className="contextLine">Revision {state.revision} · {selectedBuild||"Build not recorded"}
-      <button onClick={()=>go("Scope & Objectives")}>Review scope</button>
+      <NextStep onClick={()=>go("Scope & Objectives")}>Review scope</NextStep>
     </div>
     <div className="coverageRatios">{metrics.map(([name,count,total])=><div key={name}>
       <small>{name}</small><strong>{total?Math.round(count/total*100)+"%":"—"}</strong>{" "}{count}/{total}
