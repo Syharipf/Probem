@@ -1,4 +1,6 @@
 use super::*;
+mod protection;
+pub(crate) use protection::Protection;
 
 pub(super) fn initialize(db: &Connection) -> Result<()> {
     let exists: bool = db
@@ -125,20 +127,39 @@ pub(crate) fn register_password(
     Ok(account)
 }
 
+// Randomized encryption requires checking every row of this provider. Include
+// disabled accounts so their identities cannot be claimed by a new user.
+fn linked_id(
+    db: &Connection,
+    key: &Protection,
+    provider: &str,
+    subject: &str,
+) -> Result<Option<String>> {
+    let mut stmt = db
+        .prepare("SELECT account_id,subject FROM acct.social_identities WHERE provider=?")
+        .map_err(sql)?;
+    let mut rows = stmt.query([provider]).map_err(sql)?;
+    let mut matched = None;
+    while let Some(row) = rows.next().map_err(sql)? {
+        let id: String = row.get(0).map_err(sql)?;
+        let stored: String = row.get(1).map_err(sql)?;
+        if key.matches(provider, &id, &stored, subject)? && matched.replace(id).is_some() {
+            return Err("Ambiguous provider identity".into());
+        }
+    }
+    Ok(matched)
+}
+
 pub(crate) fn linked_account(
     db: &Connection,
+    key: &Protection,
     provider: &str,
     subject: &str,
 ) -> Result<Option<Account>> {
-    db.query_row(
-        "SELECT a.id,a.username,a.role,a.owner,a.version FROM acct.social_identities i
-         JOIN acct.accounts a ON a.id=i.account_id
-         WHERE i.provider=? AND i.subject=? AND a.disabled=0",
-        params![provider, subject],
-        row_account,
-    )
-    .optional()
-    .map_err(sql)
+    match linked_id(db, key, provider, subject)? {
+        Some(id) => account_by_id(db, &id),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn links(db: &Connection, account: &Account) -> Result<Vec<String>> {
@@ -152,25 +173,24 @@ pub(crate) fn links(db: &Connection, account: &Account) -> Result<Vec<String>> {
 }
 
 pub(crate) fn link(
-    tx: &Connection,
+    tx: &Transaction,
+    key: &Protection,
     account: &Account,
     provider: &str,
     subject: &str,
 ) -> Result<()> {
-    let inserted = tx
-        .execute(
-            "INSERT INTO acct.social_identities(provider,subject,account_id) VALUES(?,?,?)
-         ON CONFLICT DO NOTHING",
-            params![provider, subject, account.id],
-        )
-        .map_err(sql)?;
-    if inserted == 0 {
-        if linked_account(tx, provider, subject)?.is_some_and(|linked| linked.id == account.id) {
-            return Ok(());
-        }
-        return Err(
-            "This sign-in method is already linked. Sign in with your existing account".into(),
-        );
+    let conflict = "This sign-in method is already linked. Sign in with your existing account";
+    if let Some(id) = linked_id(tx, key, provider, subject)? {
+        return if id == account.id {
+            Ok(())
+        } else {
+            Err(conflict.into())
+        };
+    }
+    let encrypted = key.seal(provider, &account.id, subject)?;
+    if tx.execute("INSERT INTO acct.social_identities(provider,subject,account_id) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+        params![provider,encrypted,account.id]).map_err(sql)?==0 {
+        return Err(conflict.into());
     }
     audit(
         tx,
@@ -187,6 +207,7 @@ pub(crate) fn link(
 
 pub(crate) fn register_social(
     db: &mut Connection,
+    key: &Protection,
     name: &str,
     provider: &str,
     subject: &str,
@@ -196,7 +217,7 @@ pub(crate) fn register_social(
         .map_err(sql)?;
     // An OAuth-only account has no password hash or email sign-in alias.
     let account = new_account(&tx, name, "")?;
-    link(&tx, &account, provider, subject)?;
+    link(&tx, key, &account, provider, subject)?;
     audit(
         &tx,
         None,
@@ -248,13 +269,14 @@ fn registration_grants_no_membership_and_checks_email_uniqueness() {
 fn provider_identity_can_only_be_linked_once_without_granting_membership() {
     let root = tempfile::tempdir().unwrap();
     let mut db = open(root.path()).unwrap();
-    let account = register_social(&mut db, "member", "github", "42").unwrap();
+    let key = Protection::load(&mut db, |_, _| Ok(vec![7; 32])).unwrap();
+    let account = register_social(&mut db, &key, "member", "github", "42").unwrap();
     assert_eq!(
-        linked_account(&db, "github", "42").unwrap().unwrap(),
+        linked_account(&db, &key, "github", "42").unwrap().unwrap(),
         account
     );
     assert!(membership(&db, &account, "P1").unwrap().is_none());
-    assert!(linked_account(&db, "google", "42").unwrap().is_none());
-    assert!(register_social(&mut db, "duplicate", "github", "42").is_err());
+    assert!(linked_account(&db, &key, "google", "42").unwrap().is_none());
+    assert!(register_social(&mut db, &key, "duplicate", "github", "42").is_err());
     assert!(find_account(&db, "duplicate").unwrap().is_none());
 }

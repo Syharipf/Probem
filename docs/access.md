@@ -24,11 +24,15 @@ Klik avatar untuk mengganti peran aktif atau memilih **Sign out**. Pemilik insta
 
 Centang **Remember me on this device for 30 days** sebelum masuk. Probem mengembalikan proyek terakhir yang masih terbuka dan masih dapat diakses akun. Kredensial perangkat disimpan di keyring sistem operasi. Basis data instalasi menyimpan verifikator kredensial dan tanggal kedaluwarsa. Penggantian kata sandi, pencabutan keanggotaan, perubahan peran dan **Sign out** membatalkan kredensial perangkat terkait.
 
-Jika keyring terkunci atau tidak tersedia, login saat itu masih bisa dipakai. Di Linux, penyimpanan ini memakai layanan Secret Service pada sesi desktop. Di browser, sesi Host dan passkey tamu tetap mengikuti aturan Host masing-masing.
+Jika keyring terkunci atau tidak tersedia, kegagalan menyimpan kredensial perangkat tidak membatalkan sesi yang sudah berhasil dibuat. Di Linux, penyimpanan ini memakai layanan Secret Service pada sesi desktop. Di browser, sesi Host dan passkey tamu tetap mengikuti aturan Host masing-masing.
 
 ### Konfigurasi login langsung Google dan GitHub
 
-Probem Desktop membuka browser sistem dan menerima callback lewat `127.0.0.1` dengan port sementara. Aplikasi bertukar kode langsung dengan provider melalui PKCE, memakai profil provider untuk memverifikasi ID akun, lalu membuat sesi Probem lokal. Token provider hanya dipakai selama proses login. Login dengan email atau username dan sandi tetap bisa dipakai secara offline.
+Probem Desktop membuka browser sistem untuk meminta otorisasi langsung dari Google atau GitHub melalui HTTPS. Browser mengembalikan kode ke alamat lokal `http://127.0.0.1:<port>/auth/callback` pada port sementara. Probem memeriksa `state`, menukar kode dengan PKCE (S256), lalu memverifikasi ID akun melalui HTTPS. Token penyedia hanya digunakan selama verifikasi dan tidak disimpan setelahnya. Probem membuat sesi lokal sendiri.
+
+Probem mengenkripsi ID akun Google dan GitHub dengan AES-256-GCM sebelum menyimpannya. Setiap basis data akun instalasi memiliki kunci tersendiri di keyring sistem operasi. Probem memigrasikan ID lama yang masih berupa teks biasa setelah penyedia memverifikasi identitas dan keyring dapat diakses, sebelum Probem menyelesaikan pendaftaran, login, atau penautan akun. Enkripsi ini hanya mencakup ID dari penyedia. Alamat email lokal berada di luar cakupannya.
+
+Jika keyring terkunci, buka kuncinya sebelum memakai Google atau GitHub. Jika kunci hilang, Probem tidak dapat membaca ID yang sudah dienkripsi. Memulihkan basis data saja tidak memulihkan akses melalui penyedia. Anda dapat masuk secara offline dengan username atau email dan kata sandi hanya jika akun tersebut sudah memiliki kata sandi lokal.
 
 - **Google:** buat OAuth client bertipe **Desktop app** di Google Cloud. Tetapkan `PROBEM_GOOGLE_CLIENT_ID` dan `PROBEM_GOOGLE_CLIENT_SECRET` jika client Google memberikan nilai secret. Tambahkan akun uji ke daftar *Test users* bila layar persetujuan Google masih dalam mode Testing. [Google OAuth untuk aplikasi desktop](https://developers.google.com/identity/protocols/oauth2/native-app)
 - **GitHub:** buat **OAuth App** dengan **Authorization callback URL** `http://127.0.0.1/auth/callback`. Tetapkan `PROBEM_GITHUB_CLIENT_ID` dan `PROBEM_GITHUB_CLIENT_SECRET`. Probem meminta akses identitas dasar. [GitHub OAuth](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#loopback-redirect-urls)

@@ -49,6 +49,7 @@ pub(crate) async fn identity_command(
             };
             let subject = provider.subject().await?;
             let provider = provider.name();
+            let key = identity::Protection::unlock(db)?;
             if let Some(name) = name {
                 // Check the legacy records again after the browser completes.
                 if legacy_hash(db, &name)?.is_some() {
@@ -56,13 +57,13 @@ pub(crate) async fn identity_command(
                         "Username already in use. Sign in or choose a different username".into(),
                     );
                 }
-                let account = identity::register_social(db, &name, provider, &subject)?;
+                let account = identity::register_social(db, &key, &name, provider, &subject)?;
                 return Ok(json!({"registered":true, "username":account.username}));
             }
             let tx = db
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(sql)?;
-            let account = identity::linked_account(&tx, provider, &subject)?
+            let account = identity::linked_account(&tx, &key, provider, &subject)?
                 .ok_or("This provider is not connected to a Probem account. Create an account or connect it from your signed-in profile.")?;
             let identity = authority_project(&tx, project)?;
             let membership = accounts::membership(&tx, &account, &identity)?
@@ -87,6 +88,7 @@ pub(crate) async fn identity_command(
             let original_actor = account_actor(db, project, token)?;
             let subject = provider.subject().await?;
             let provider = provider.name();
+            let key = identity::Protection::unlock(db)?;
             let tx = db
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(sql)?;
@@ -94,7 +96,7 @@ pub(crate) async fn identity_command(
             if actor != original_actor {
                 return Err("Your account changed. Start the connection again.".into());
             }
-            identity::link(&tx, &actor, provider, &subject)?;
+            identity::link(&tx, &key, &actor, provider, &subject)?;
             let providers = identity::links(&tx, &actor)?;
             tx.commit().map_err(sql)?;
             Ok(json!({"providers":providers}))
