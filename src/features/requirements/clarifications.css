@@ -162,3 +162,263 @@
 .legacyQuestions strong {
   color: var(--text);
 }
+
+.questionTools, .questionDiscussion {
+  margin-block: 12px;
+}
+.questionDiscussion ol { padding-inline-start: 20px; }
+.questionDiscussion li { border-bottom: 1px solid var(--border); margin-block: 8px; }
+.questionDiscussion form { display: grid; gap: 8px; }
+.questionDiscussion form button { justify-self: start; }
+.questionDiscussion textarea { width: 100%; resize: vertical; }
+
+.questionGroup {
+  margin-top: 18px;
+  background: var(--hover);
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.questionGroup h3 {
+  margin: 0 auto 0 0;
+  font-size: 14px;
+}
+.questionLinks {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.questionLinks button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.questionHeaderActions,
+.questionListToolbar,
+.questionListToolbar > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.questionsHub .questionSecondaryAction {
+  border: 1px solid #393b42;
+  border-radius: 6px;
+}
+.questionMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 22px;
+}
+.questionsHub .questionMetrics button {
+  display: grid;
+  gap: 9px;
+  padding: 13px 15px;
+  text-align: left;
+  background: #202125;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.questionMetrics .questionMetricLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: normal;
+}
+.questionMetrics b {
+  color: var(--bright);
+  font-size: 26px;
+  font-weight: 570;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.questionMetrics [data-kind="1"] .questionMetricLabel svg,
+.questionMetrics [data-kind="2"] .questionMetricLabel svg {
+  color: #ef8e94;
+}
+.questionMetrics [data-kind="3"] .questionMetricLabel svg {
+  color: #76c8b4;
+}
+.questionsHub .questionMetrics button[aria-pressed="true"] {
+  background: #2a2926;
+  border-color: #8f764f;
+}
+.questionsHub .projectQuestions {
+  margin-top: 10px;
+}
+.questionsHub .questionFilters {
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.questionsHub .questionFilters .reqPicker {
+  flex: 0 1 160px;
+}
+.questionsHub .questionFilters .pickTrigger {
+  min-height: 38px;
+}
+.questionListToolbar {
+  justify-content: space-between;
+  min-height: 42px;
+  margin: 5px 0;
+}
+.questionListToolbar button {
+  font-size: 12px;
+  color: var(--muted);
+}
+.questionListToolbar button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--accent);
+}
+.questionGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.5fr) minmax(95px, 1fr) minmax(100px, .8fr) minmax(100px, .8fr) 18px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+}
+.questionListHead {
+  background: #222328;
+  color: var(--muted);
+  font-size: 12px;
+  border-radius: 6px 6px 0 0;
+  border: 1px solid var(--border);
+}
+.questionsHub .questionRow {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-top: 0;
+  animation: none;
+}
+.questionsHub .questionRow:last-child {
+  border-radius: 0 0 6px 6px;
+}
+.questionSummary {
+  width: 100%;
+  text-align: left;
+  min-height: 78px;
+  border-radius: 0;
+  white-space: normal;
+}
+.questionsHub .questionSummary[aria-expanded="true"] {
+  background: var(--hover);
+}
+.questionIdentity {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.questionIdentity > b {
+  color: var(--bright);
+  font-weight: 550;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.questionIdentity > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.questionMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.questionMeta:empty { display: none; }
+.questionMeta small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.questionMeta svg {
+  height: 13px;
+  width: 13px;
+}
+.questionOwner {
+  color: var(--text);
+  font-size: 12px;
+}
+.questionStatusStack,
+.questionDue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 12px;
+}
+.questionBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  background: #292c32;
+  border-radius: 4px;
+  font-weight: 500;
+}
+.questionBadge[data-state="Resolved"] { background: #20352f; }
+.questionBadge[data-state="Answered"] { background: #382e21; }
+.questionBadge[data-alert="true"] { background: #39282b; }
+.questionBadge svg { width: 12px; height: 12px; }
+.questionsHub .questionDue[data-alert="true"] small { color: #ef8e94; }
+.questionChevron { color: var(--muted); transition: transform 140ms var(--ease); }
+.questionSummary[aria-expanded="true"] .questionChevron {
+  transform: rotate(90deg);
+}
+.questionsHub .questionDetails {
+  padding: 15px 18px;
+  border-top: 1px solid var(--border);
+  background: #1d1e22;
+}
+.questionsHub .questionDetails h2 {
+  margin-top: 14px;
+  font-size: 16px;
+}
+.questionsHub .questionDetails .questionDiscussion {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-bottom: 0;
+}
+.questionsHub .questionGroup {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  margin: 0;
+  padding: 7px 14px;
+}
+.questionsHub .questionGroup button { margin-left: auto; }
+.questionsHub .questionEmpty {
+  max-width: none;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 28px 12px;
+}
+.questionsHub .questionEmpty button {
+  margin: auto;
+}
+@container (max-width: 690px) {
+  .questionMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .questionListHead { display: none; }
+  .questionsHub .questionRow { border-top: 1px solid var(--border); margin-bottom: 7px; border-radius: 7px; overflow: hidden; }
+  .questionSummary.questionGrid {
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+    gap: 8px 10px;
+  }
+  .questionIdentity { grid-column: 1 / 3; grid-row: 1; }
+  .questionChevron { grid-column: 3; grid-row: 1; }
+  .questionOwner { grid-column: 1; grid-row: 2; }
+  .questionStatusStack { grid-column: 2 / 4; grid-row: 2 / 4; }
+  .questionDue { grid-column: 1; grid-row: 3; }
+  .questionMetrics .questionMetricLabel { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .questionChevron { transition: none; }
+}

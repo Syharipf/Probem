@@ -4,17 +4,24 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
-  Server,
   Contact,
   KeyRound,
   LogOut,
   Users,
   X,
   Check,
+  Link2,
+  ShieldCheck,
+  BriefcaseBusiness,
+  CircleUserRound,
+  ClipboardCheck,
+  CodeXml,
+  Eye,
 } from "lucide-react";
-import type { Session } from "../workspace";
+import type { DesktopProviders, Session } from "../workspace";
 import type { Store } from "./requirements/model";
 import { TeamAccess, labels } from "./TeamAccess";
+import { HostControl } from "./HostControls";
 import "./account.css";
 
 const colors = {
@@ -25,6 +32,15 @@ const colors = {
   Rose: "#eca4ae",
 };
 type Profile = { name: string; color: keyof typeof colors };
+const roleIcons: Record<string, typeof ShieldCheck> = {
+  owner: ShieldCheck,
+  lead: ShieldCheck,
+  developer: CodeXml,
+  tester: ClipboardCheck,
+  pm: BriefcaseBusiness,
+  viewer: Eye,
+  personal: CircleUserRound,
+};
 function loadProfile(key: string): Profile {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "null");
@@ -35,7 +51,6 @@ function loadProfile(key: string): Profile {
   }
   return { name: "", color: "Gold" };
 }
-
 export function AccountMenu({
   project,
   projectId,
@@ -44,13 +59,15 @@ export function AccountMenu({
   request,
   change,
   disabled = false,
+  otherDrafts,
 }: {
   project: string;
   projectId?: string;
   slot?: HTMLElement;
   session?: Session;
   request?: Store["file"];
-  change?: (next?: Session) => void;
+  change?: (next?: Session, signedOut?: boolean) => void;
+  otherDrafts?: () => boolean;
   disabled?: boolean;
 }) {
   const team = !!session?.token;
@@ -63,8 +80,16 @@ export function AccountMenu({
     ...(session?.guest ? { name: session.name || "" } : {}),
   }));
   const [draft, edit] = useState(profile);
+  useEffect(() => {
+    const next = {
+      ...loadProfile(key),
+      ...(session?.guest ? { name: session.name || "" } : {}),
+    };
+    save(next);
+    edit(next);
+  }, [key, session?.guest, session?.name]);
   const [view, show] = useState<
-    "menu" | "team" | "profile" | "password" | "host" | "passkey" | undefined
+    "menu" | "team" | "profile" | "password" | "passkey" | "providers" | undefined
   >(
     supportsPasskey && session?.guest && !session.passkey
       ? "passkey"
@@ -104,6 +129,71 @@ export function AccountMenu({
       setBusy(false);
     }
   }
+  async function sessionAction(nextRole?: string) {
+    if (!session?.token || !request || !change || disabled || busy) return;
+    fail("");
+    if (otherDrafts?.()) {
+      fail("Save or discard changes in your other project tabs first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (nextRole) {
+        const next = await request<Session>("switch_role", { role: nextRole });
+        if (!next) throw new Error("Could not switch roles.");
+        close();
+        change({ ...session, ...next });
+      } else {
+        await request(session.guest && !session.passkey ? "guest_logout" : "logout");
+        close();
+        change(undefined, true);
+      }
+    } catch (error) {
+      fail(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rolePicker = session && (session.roles?.length ?? 0) > 1 && request && change && (
+    <div className="accountRolePicker">
+      <label htmlFor={id + "-role"}>Active role</label>
+      <small id={id + "-role-help"} className="accountRoleHint">
+        Choose the role used for this project.
+      </small>
+      <div className="accountRoleControl">
+        <span className="accountRoleIcon" aria-hidden="true">
+          {(() => {
+            const Icon = roleIcons[session.role] ?? ShieldCheck;
+            return <Icon />;
+          })()}
+        </span>
+        <select
+          id={id + "-role"}
+          aria-describedby={id + "-role-help"}
+          value={session.role}
+          disabled={disabled || busy}
+          onChange={(event) => void sessionAction(event.currentTarget.value)}
+        >
+          <option value="owner">{labels.owner}</option>
+          {session.roles?.map((value) => <option key={value} value={value}>{labels[value] ?? value}</option>)}
+        </select>
+        <ChevronDown className="accountRoleChevron" aria-hidden="true" />
+      </div>
+    </div>
+  );
+  const logoutButton = team && request && change && (
+    <button type="button" className="accountLogout" disabled={disabled || busy} onClick={() => void sessionAction()}>
+      <LogOut aria-hidden="true" />
+      Sign out
+    </button>
+  );
+  const canHost =
+    !hosted &&
+    request &&
+    session &&
+    ["personal", "lead", "owner"].includes(session.role);
+
   function close() {
     fail("");
     show(undefined);
@@ -124,9 +214,8 @@ export function AccountMenu({
     }
     if (
       view === "passkey" ||
-      view === "host" ||
       view === "profile" ||
-      view === "password"
+      view === "password" || view === "providers"
     ) {
       const node = dialog.current!;
       node.showModal();
@@ -147,7 +236,17 @@ export function AccountMenu({
       ref={root}
       className="accountMenu"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && view === "menu") close();
+        if (e.key !== "Escape" || view !== "menu") return;
+        const select =
+          e.target instanceof Element ? e.target.closest("select") : null;
+        if (select) {
+          try {
+            if (select.matches(":open")) return;
+          } catch {
+            /* :open unsupported; fall back to normal menu dismissal. */
+          }
+        }
+        close();
       }}
     >
       <button
@@ -156,7 +255,7 @@ export function AccountMenu({
         aria-label={"Account · " + name}
         title={name + " · " + role}
         aria-expanded={view === "menu"}
-        onClick={() => show(view === "menu" ? undefined : "menu")}
+        onClick={() => { fail(""); show(view === "menu" ? undefined : "menu"); }}
       >
         {avatar}
         <ChevronDown size={13} />
@@ -172,6 +271,8 @@ export function AccountMenu({
               </small>
             </div>
           </div>
+          {rolePicker}
+          {error && <small role="alert">{error}</small>}
           <button
             onClick={() => {
               edit(profile);
@@ -182,15 +283,7 @@ export function AccountMenu({
             <Contact />
             My profile
           </button>
-          {!hosted &&
-            request &&
-            session &&
-            (!team || session.role === "lead") && (
-              <button disabled={!team && disabled} onClick={() => show("host")}>
-                <Server /> Host workspace
-              </button>
-            )}
-          {request && (!team || session.role === "lead") && (
+          {request && (!team || ["lead", "owner"].includes(session.role)) && (
             <button disabled={disabled} onClick={() => show("team")}>
               <Users />
               Team access
@@ -210,15 +303,17 @@ export function AccountMenu({
                   Change password
                 </button>
               )}
+              {!hosted && request && !session.guest && (
+                <button disabled={disabled} onClick={() => show("providers")}>
+                  <Link2 aria-hidden="true" /> Connected accounts
+                </button>
+              )}
               {session.guest && !session.passkey && (
                 <small>
                   Signing out ends guest access. You will need a new invitation.
                 </small>
               )}
-              <button disabled={disabled} onClick={() => change?.()}>
-                <LogOut />
-                Sign out of project
-              </button>
+              {logoutButton}
             </>
           )}
           {disabled && (
@@ -228,12 +323,18 @@ export function AccountMenu({
       )}
     </div>
   );
+  const headerControls = (
+    <>
+      {canHost && request && <HostControl request={request} disabled={disabled} />}
+      {menu}
+    </>
+  );
   return (
     <>
-      {slot ? createPortal(menu, slot) : menu}
+      {slot ? createPortal(headerControls, slot) : headerControls}
       {view === "team" && session && request && change && (
         <TeamAccess
-          sharing={hosted ? undefined : () => show("host")}
+          allowInvites={!hosted}
           request={request}
           session={session}
           disabled={disabled}
@@ -242,9 +343,8 @@ export function AccountMenu({
         />
       )}
       {(view === "passkey" ||
-        view === "host" ||
         view === "profile" ||
-        view === "password") && (
+        view === "password" || view === "providers") && (
         <dialog
           ref={dialog}
           className="accountDialog"
@@ -258,11 +358,9 @@ export function AccountMenu({
             <h2 id={id}>
               {view === "passkey"
                 ? "Save a passkey"
-                : view === "host"
-                  ? "Host workspace"
-                  : view === "profile"
+                : view === "profile"
                     ? "My profile"
-                    : "Change password"}
+                    : view === "providers" ? "Connected accounts" : "Change password"}
             </h2>
             <button
               className="icon"
@@ -298,15 +396,8 @@ export function AccountMenu({
                 </button>
               </footer>
             </div>
-          ) : view === "host" ? (
-            request &&
-            (session?.role === "lead" || session?.role === "personal") && (
-              <HostPanel
-                request={request}
-                project={project}
-                disabled={disabled}
-              />
-            )
+          ) : view === "providers" && request ? (
+            <ConnectedAccounts request={request} busy={busy} setBusy={setBusy} />
           ) : (
             <form
               onSubmit={async (e) => {
@@ -365,6 +456,7 @@ export function AccountMenu({
                       </small>
                     </div>
                   </div>
+                  {rolePicker}
                   <label>
                     Display name
                     <input
@@ -452,6 +544,7 @@ export function AccountMenu({
               )}
               {error && <span role="alert">{error}</span>}
               <footer>
+                {view === "profile" && logoutButton}
                 <button type="button" disabled={busy} onClick={close}>
                   Cancel
                 </button>
@@ -474,301 +567,53 @@ export function AccountMenu({
   );
 }
 
-type HostState = {
-  running: boolean;
-  starting: boolean;
-  url?: string;
-  error?: string;
-  other?: boolean;
-};
-
-function HostPanel({
-  request,
-  project,
-  disabled,
+function ConnectedAccounts({
+  request, busy, setBusy,
 }: {
   request: NonNullable<Store["file"]>;
-  project: string;
-  disabled: boolean;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
 }) {
-  const [state, setState] = useState<HostState | null>(null);
+  const [enabled, enable] = useState<DesktopProviders>();
+  const [providers, setProviders] = useState<string[]>();
   const [error, fail] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [copyMessage, report] = useState("");
-  const inflight = useRef(0);
   useEffect(() => {
     let active = true;
-    let timer: number;
-    async function poll() {
-      const ticket = inflight.current;
-      try {
-        const next = await request<HostState>("host_status");
-        if (active && ticket === inflight.current) setState(next);
-      } catch (e) {
-        if (active && ticket === inflight.current) {
-          fail(String(e));
-          setState(null);
-          return;
-        }
+    Promise.all([
+      request<DesktopProviders>("identity_status"),
+      request<{ providers: string[] }>("identity_links"),
+    ]).then(([status, links]) => {
+      if (active) {
+        enable(status ?? undefined);
+        setProviders(links?.providers ?? []);
       }
-      if (active) timer = window.setTimeout(poll, 1500);
-    }
-    void poll();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
+    }).catch((error) => { if (active) fail(String(error)); });
+    return () => { active = false; };
   }, [request]);
-  const on = state?.running || state?.starting;
-  async function toggle() {
-    inflight.current++;
+  async function link(provider: "google" | "github") {
     setBusy(true);
-    report("");
     fail("");
     try {
-      setState(await request<HostState>(on ? "host_stop" : "host_start"));
-    } catch (e) {
-      fail(String(e));
+      const result = await request<{ providers: string[] }>("identity_link", { provider });
+      setProviders(result?.providers ?? []);
+    } catch (error) {
+      fail(String(error));
     } finally {
-      inflight.current++;
       setBusy(false);
     }
   }
   return (
     <div className="hostInstructions">
-      <strong>{project}</strong>
-      <div role="status" className="hostStatus" data-live={!!state?.running}>
-        {!state
-          ? error
-            ? "Unavailable"
-            : "Checking server…"
-          : state.other
-            ? "Another project is hosting. Stop its server first."
-            : state.starting
-              ? "Connecting to Cloudflare…"
-              : state.running
-                ? "Server online"
-                : "Server offline"}
-      </div>
-      <p>
-        Start the server to share this project through Cloudflare Tunnel. Each
-        guest needs a separate invitation.
-      </p>
-      {!state?.other && (
-        <GuestInvites
-          request={request}
-          url={state?.running ? state.url : undefined}
-        />
-      )}
-      {state?.running && state.url && !state.other && (
-        <>
-          <label>
-            Returning members
-            <input
-              readOnly
-              value={state.url}
-              onFocus={(e) => e.target.select()}
-            />
-          </label>
-          <button
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(state.url!);
-                report("URL copied.");
-              } catch {
-                report("Select the URL and copy it manually.");
-              }
-            }}
-          >
-            Copy team URL
-          </button>
-          {copyMessage && <small role="status">{copyMessage}</small>}
-        </>
-      )}
-      <small>
-        Keep this computer awake. Closing this panel keeps the server running.
-        Stop the server or quit Probem to end access.
-      </small>
-      {(error || state?.error) && <p role="alert">{error || state?.error}</p>}
-      {state && !state.other && (
-        <footer>
-          <button
-            className={on ? "" : "primary"}
-            disabled={busy || (!on && disabled)}
-            onClick={toggle}
-          >
-            {on ? "Stop Server" : "Start Server"}
-          </button>
-        </footer>
-      )}
-    </div>
-  );
-}
-
-type Guests = {
-  urlToken?: string;
-  inviteId?: string;
-  items: {
-    id: string;
-    role: string;
-    name: string;
-    pending: boolean;
-    expires: number;
-  }[];
-};
-function GuestInvites({
-  request,
-  url,
-}: {
-  request: NonNullable<Store["file"]>;
-  url?: string;
-}) {
-  const [items, list] = useState<Guests["items"]>([]);
-  const [role, choose] = useState("viewer");
-  const [link, share] = useState("");
-  const [inviteId, setInviteId] = useState<string>();
-  useEffect(() => {
-    if (
-      link &&
-      inviteId &&
-      !items.some((item) => item.id === inviteId && item.pending)
-    ) {
-      share("");
-      notify("Invitation no longer pending.");
-    }
-  }, [link, inviteId, items]);
-  const [message, notify] = useState("");
-  const [error, fail] = useState("");
-  const [busy, wait] = useState(false);
-  const [confirm, setConfirm] = useState("");
-  const sequence = useRef(0);
-  useEffect(() => {
-    let active = true;
-    let timer: number;
-    async function refresh() {
-      const n = sequence.current;
-      try {
-        const data = await request<Guests>("invite_list");
-        if (active && data && n === sequence.current) list(data.items);
-      } catch (e) {
-        if (active) fail(String(e));
-      }
-      if (active) timer = window.setTimeout(refresh, 5000);
-    }
-    void refresh();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [request]);
-  async function send(id?: string) {
-    sequence.current++;
-    wait(true);
-    fail("");
-    notify("");
-    setConfirm("");
-    try {
-      const result = await request<Guests>(
-        id ? "invite_revoke" : "invite_create",
-        id ? { id } : { role },
-      );
-      if (!result) return;
-      list(result.items);
-      setInviteId(result.inviteId);
-      share(
-        result.urlToken && url
-          ? url + "#invite=" + encodeURIComponent(result.urlToken)
-          : "",
-      );
-      if (id) notify("Access revoked.");
-    } catch (e) {
-      fail(String(e));
-    } finally {
-      sequence.current++;
-      wait(false);
-    }
-  }
-  return (
-    <section className="guestInvites">
-      {url && (
-        <>
-          <label>
-            Invite role
-            <select
-              value={role}
-              disabled={busy}
-              onChange={(e) => choose(e.target.value)}
-            >
-              {["viewer", "developer", "tester"].map((r) => (
-                <option key={r} value={r}>
-                  {labels[r]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <small>
-            One use within 24 hours. Anyone with this link can join. Send it
-            privately.
-          </small>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => void send()}
-          >
-            Create invite link
-          </button>
-          {link && (
-            <>
-              <input
-                readOnly
-                aria-label="One-time invite link"
-                value={link}
-                onFocus={(e) => e.target.select()}
-              />
-              <button
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(link);
-                    notify("Invitation copied.");
-                  } catch {
-                    notify("Select the link and copy it manually.");
-                  }
-                }}
-              >
-                Copy invite link
-              </button>
-            </>
-          )}
-        </>
-      )}
-      {message && <small role="status">{message}</small>}
+      <p>Use a connected account to sign into this same Probem account.</p>
       {error && <p role="alert">{error}</p>}
-      {!!items.length && (
-        <strong>Guests and invitations · {items.length}</strong>
-      )}
-      {items.map((item) => (
-        <div className="guestRow" key={item.id}>
-          <div>
-            <b>{item.pending ? "Pending invitation" : item.name || "Guest"}</b>
-            <small>
-              {labels[item.role]} · {item.id.slice(0, 6)}
-            </small>
-            <small>
-              {item.expires === 0
-                ? "Until revoked"
-                : "Expires " + new Date(item.expires * 1000).toLocaleString()}
-            </small>
-          </div>
-          <button
-            disabled={busy}
-            onClick={() =>
-              confirm === item.id ? void send(item.id) : setConfirm(item.id)
-            }
-          >
-            {confirm === item.id ? "Confirm revoke" : "Revoke"}
-          </button>
-        </div>
+      {busy && <p role="status">Complete the connection in your browser…</p>}
+      {providers && !enabled?.google && !enabled?.github && <p>Google and GitHub setup is required for this installation.</p>}
+      {([["google", "Google"], ["github", "GitHub"]] as const).map(([provider, label]) => (
+        <button type="button" key={provider} disabled={busy || !enabled?.[provider] || providers?.includes(provider)}
+          onClick={() => void link(provider)}>
+          {providers?.includes(provider) ? label + " connected" : "Connect " + label}
+        </button>
       ))}
-    </section>
+    </div>
   );
 }

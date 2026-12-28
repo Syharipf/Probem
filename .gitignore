@@ -29,9 +29,18 @@ node_modules/
 *.pem
 *.p12
 *.pfx
-/supabase/.temp/
-/supabase/.branches/
 
 .wrangler/
 .dev.vars
 .dev.vars.*
+
+# Generated local tooling output
+/graphify-out/
+/.playwright-cli/
+
+# Local Python bytecode and test/type/lint caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

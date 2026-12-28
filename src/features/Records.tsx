@@ -1,3 +1,5 @@
+import { ListPlus, Search } from "lucide-react";
+import { isPerformance } from "./caseTypes";
 import { time, type Case, type Attempt } from "../workspace";
 import { actions, type Props } from "./actions";
 import { Table } from "./Table";
@@ -27,7 +29,7 @@ export function CaseSelect({
 }
 // The stored schema identifies engine mappings by gate and reporter path.
 export function caseMenu(c: Case) {
-  if (c.gate === "latency") return "JMeter";
+  if (isPerformance(c)) return "JMeter";
   return c.key.split("/").length >= 3 ? "Playwright" : "Manual testing";
 }
 export function TestingGuide({
@@ -83,7 +85,7 @@ export function Trace(props: Props & { cases?: Case[] }) {
         c.expected,
         c.key,
         c.gate,
-        latest.get(c.id)?.status ?? "missing",
+        c.needsRetest ? "Needs retest" : latest.get(c.id)?.status ?? "missing",
       ])}
     />
   );
@@ -151,5 +153,46 @@ export function Defects(props: Props) {
               ),
       ])}
     />
+  );
+}
+
+type RecordEmptyProps = {
+  noun: string;
+  onClear?: () => void;
+  onAdd?: () => void;
+  disabled?: boolean;
+};
+
+export function RecordEmpty({
+  noun,
+  onClear,
+  onAdd,
+  disabled = false,
+}: RecordEmptyProps) {
+  const searching = Boolean(onClear);
+
+  return (
+    <div className="recordEmptyState">
+      <span className="recordEmptyIcon" aria-hidden="true">
+        {searching ? <Search /> : <ListPlus />}
+      </span>
+      <div>
+        <strong>{searching ? "No matching entries" : "No entries yet"}</strong>
+        {(searching || onAdd) && <p>
+          {searching
+            ? "Try a different search term or clear the search."
+            : "Get started by adding your first entry."}
+        </p>}
+      </div>
+      {searching ? (
+        <button type="button" onClick={onClear}>
+          Clear search
+        </button>
+      ) : onAdd ? (
+        <button type="button" className="primary" onClick={onAdd} disabled={disabled}>
+          Add {noun}
+        </button>
+      ) : null}
+    </div>
   );
 }

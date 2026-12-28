@@ -1,0 +1,109 @@
+.planningOverview {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.planningPanel {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 0 12px;
+  min-width: 0;
+}
+.planningPanel > summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.planningPanel > summary small {
+  margin-inline-start: 10px;
+}
+.planningOverviewBody {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.planningChecklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.planningChecklist button {
+  width: 100%;
+  padding: 7px;
+  text-align: left;
+  gap: 6px;
+}
+.planningChecklist button[aria-current] {
+  background: var(--hover);
+}
+.planningChecklist :is(span, small) {
+  white-space: normal;
+}
+.planningChecklist small {
+  margin-inline-start: auto;
+  text-align: right;
+}
+.planningChecklist .lucide-check {
+  color: #94d8bb;
+}
+.planningOverviewPanels {
+  display: grid;
+  gap: 8px;
+}
+.planningOverviewPanels .planningPanel[open] {
+  padding-bottom: 10px;
+}
+.planningOverviewPanels .planningPanel > p {
+  color: var(--muted);
+  margin: 4px 0 10px;
+}
+.planningOverviewPanels form {
+  display: grid;
+  gap: 8px;
+}
+.planningOverviewPanels label {
+  display: grid;
+  gap: 4px;
+}
+.planningOverviewPanels form button {
+  justify-self: start;
+}
+.planningOverviewPanels ol {
+  max-height: 260px;
+  overflow-y: auto;
+  padding-inline-start: 20px;
+}
+.planningHistory li + li,
+.planningChanges > li + li {
+  margin-top: 6px;
+}
+.planningHistory li div {
+  white-space: pre-wrap;
+}
+.planningChanges b + small {
+  display: block;
+}
+.planningOverviewPanels .planningTemplatePick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+}
+.planningTemplatePick input {
+  max-width: 100%;
+}
+.planningTemplatePreview {
+  padding: 8px;
+  background: var(--hover);
+  border-radius: 5px;
+}
+.planningTemplateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.planningOverview [role="alert"] {
+  color: #f1a095;
+}

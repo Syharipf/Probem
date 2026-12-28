@@ -31,6 +31,12 @@ async function connectHost() {
     relay = true;
   }
 }
+export async function sessionHost(): Promise<string> {
+  if (discoverHost && !activeServer) await connectHost();
+  return (
+    activeServer || import.meta.env.VITE_PROBEM_SERVER_URL || location.origin
+  );
+}
 export async function findServer(): Promise<string> {
   const res = await fetch("/connection", {
     cache: "no-store",
@@ -48,22 +54,24 @@ export async function findServer(): Promise<string> {
     );
   return server;
 }
-function serverURL(path: string) {
+function serverURL(path: string, viaRelay = relay) {
   const server = new URL(
     activeServer || import.meta.env.VITE_PROBEM_SERVER_URL || location.origin,
   );
   if (server.origin !== location.origin && server.protocol !== "https:")
     throw Error("Remote workspace requires HTTPS.");
-  const url = relay
+  const url = viaRelay
     ? new URL("/relay" + path, location.origin)
     : new URL(path, server.origin);
-  if (relay) url.searchParams.set("host", server.hostname);
+  if (viaRelay) url.searchParams.set("host", server.hostname);
   if (projectSlug) url.searchParams.set("project", projectSlug);
   return url;
 }
 export function mcpEndpoint() {
   // Keep the Pages address stable across tunnel restarts.
-  const server = new URL(import.meta.env.VITE_PROBEM_SERVER_URL || location.origin);
+  const server = new URL(
+    import.meta.env.VITE_PROBEM_SERVER_URL || location.origin,
+  );
   const url = new URL("/mcp", server.origin);
   if (projectSlug) url.searchParams.set("project", projectSlug);
   return url.href;
@@ -81,7 +89,8 @@ const desktopPages = new Set([
   "Reports",
   "Workflow",
   "Repositories",
-  "Integrations",
+  "Tools & Integrations",
+  "CI Workflows",
   "HTTP Client",
   "Newman",
   "OWASP ZAP",
@@ -117,11 +126,12 @@ export async function hostCall<T>(
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     body: JSON.stringify(data),
+    signal: ["version", "read"].includes(op)
+      ? AbortSignal.timeout(15000)
+      : undefined,
   }).catch(() => {
     if (discoverHost) relay = true;
-    throw Error(
-      "Connection interrupted. Check the server and reopen your invitation.",
-    );
+    throw Error("Connection interrupted. Check your connection and try again.");
   });
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw Error("Workspace server unavailable. Check the host address.");
@@ -131,7 +141,9 @@ export async function hostCall<T>(
     token &&
     !["logout", "guest_logout"].includes(op)
   )
-    window.dispatchEvent(new Event("probem-session-ended"));
+    window.dispatchEvent(
+      new CustomEvent("probem-session-ended", { detail: token }),
+    );
   if (!response.ok) throw new Error(result?.error || "Workspace unavailable");
   return result;
 }
@@ -141,57 +153,80 @@ export function useLiveVersion(
 ) {
   const [version, update] = useState<number>();
   useEffect(() => {
-    if (!token && hosted) return;
-    if (!hosted) {
-      if (!request) return;
-      let done = false,
-        timeout: number;
-      async function check() {
-        try {
-          if (!document.hidden) {
-            const n = await request!<number>("version");
-            if (!done && n !== null) update(n);
-          }
-        } catch {
-          /* Retry when the local database becomes available. */
-        }
-        if (!done) timeout = window.setTimeout(check, 1500);
+    if (!request || (hosted && !token)) return;
+    let active = true;
+    let checking = false;
+    let poll: number;
+    let retry: number;
+    let socket: WebSocket | undefined;
+    let useRelay = relay;
+    let receiving = false;
+    update(undefined);
+
+    // A tunnel can drop frames without closing the socket. Check over HTTP
+    // during outages, when returning to a tab, and occasionally while idle.
+    async function check() {
+      if (!active || checking || document.hidden) return;
+      clearTimeout(poll);
+      checking = true;
+      try {
+        const n = await request!<number>("version");
+        if (active && n !== null && Number.isSafeInteger(n)) update(n);
+      } catch {
+        // Keep the last known version until the next successful check.
+      } finally {
+        checking = false;
+        if (active) schedule();
       }
-      void check();
-      return () => {
-        done = true;
-        clearTimeout(timeout);
-      };
     }
-    let active = true,
-      timer: number,
-      socket: WebSocket;
+    function schedule() {
+      clearTimeout(poll);
+      poll = window.setTimeout(check, receiving ? 10000 : 1500);
+    }
     function connect() {
-      const url = serverURL("/live");
+      const url = serverURL("/live", useRelay);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      socket = new WebSocket(url);
-      socket.onopen = () => socket.send(token!);
+      try {
+        socket = new WebSocket(url);
+      } catch {
+        retry = window.setTimeout(connect, 5000);
+        return;
+      }
+      socket.onopen = () => {
+        if (active) socket?.send(token!);
+      };
       socket.onmessage = ({ data }) => {
         const value = Number(data);
-        if (active && Number.isSafeInteger(value)) update(value);
+        if (!active || !Number.isSafeInteger(value)) return;
+        receiving = true;
+        update(value);
+        schedule();
       };
       socket.onclose = (event) => {
-        if (active && event.code === 4001) {
-          window.dispatchEvent(new Event("probem-session-ended"));
+        if (!active) return;
+        if (event.code === 4001) {
+          window.dispatchEvent(
+            new CustomEvent("probem-session-ended", { detail: token }),
+          );
           return;
         }
-        if (active) {
-          if (discoverHost) relay = true;
-          update(undefined);
-          timer = window.setTimeout(connect, 3000);
-        }
+        receiving = false;
+        if (discoverHost) useRelay = true;
+        void check();
+        retry = window.setTimeout(connect, 5000);
       };
     }
-    connect();
+    if (hosted) connect();
+    schedule();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
     return () => {
       active = false;
-      clearTimeout(timer);
-      socket.close();
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+      clearTimeout(poll);
+      clearTimeout(retry);
+      socket?.close();
     };
   }, [token, request]);
   return version;

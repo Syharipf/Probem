@@ -1,13 +1,13 @@
 import { SideEditor } from "../SideEditor";
 import { useMemo, useState } from "react";
 import { ChevronRight, Plus, Search } from "lucide-react";
-import type { Case, Requirement } from "../../workspace";
+import type { Case, Criterion, Requirement } from "../../workspace";
 import { code, type RecordSet } from "./model";
 import { Picker } from "./Picker";
-import { buildTrace, type TraceRow } from "./trace";
+import { buildTrace, type TraceRow, type TraceSnapshot } from "./trace";
 import "./traceability.css";
 
-type Draft = Omit<Case, "id">;
+type Draft = Omit<Case, "id"> & { criterionId?: number; preconditions?: string; steps?: string };
 type Props = {
   data: RecordSet;
   temporary: boolean;
@@ -18,14 +18,15 @@ type Props = {
   showDetails: () => void;
   inspect: (r: Requirement) => void;
   canInspect: boolean;
+  loadPrevious?: () => Promise<TraceSnapshot | null>;
+  exportMatrix: (format: "pdf" | "xlsx", rows: TraceRow[]) => Promise<void>;
+  spreadsheet: boolean;
   add: (test: Draft) => Promise<boolean>;
 };
 const tc = (id: number) => "TC-" + String(id).padStart(3, "0");
 const defectCode = (id: number) => "DEF-" + String(id).padStart(3, "0");
 const criteriaCount = (r: Requirement) =>
   (r.criteria?.length ?? 0) + (r.acceptance?.trim() ? 1 : 0);
-const openQuestions = (r: Requirement) =>
-  r.clarifications?.filter((q) => q.status !== "Resolved") ?? [];
 const defectCount = (row: TraceRow) =>
   row.cases.reduce((n, c) => n + c.defects.length, 0);
 const results = [
@@ -65,23 +66,28 @@ function includesTerm(
 }
 function CaseForm({
   requirement,
+  criterion,
   existing,
   busy,
   submit,
   cancel,
 }: {
   requirement: Requirement;
+  criterion?: Criterion;
   existing: Case[];
   busy: boolean;
   submit: (test: Draft) => void;
   cancel: () => void;
 }) {
-  const [title, name] = useState("");
-  const [expected, expect] = useState("");
+  const [title, name] = useState(criterion ? requirement.title + " · AC-" + criterion.id : "");
+  const [expected, expect] = useState(criterion?.then || criterion?.text || "");
+  const [preconditions, setPreconditions] = useState(criterion?.given ?? "");
+  const [steps, setSteps] = useState(criterion?.when ?? "");
   const [key, map] = useState("");
   const [gate, choose] = useState("optional");
+  const [testType,setTestType]=useState<Case["testType"]>("functional");
   const duplicate = existing.some((c) => c.key === key.trim());
-  const invalid = [title, key, expected].some(
+  const invalid = [title, key, expected, preconditions, steps].some(
     (v) => new TextEncoder().encode(v).length > 4096,
   );
   const valid = title.trim() && expected.trim() && !duplicate && !invalid;
@@ -96,6 +102,11 @@ function CaseForm({
             title: title.trim(),
             expected: expected.trim(),
             gate,
+            testType,
+            review:"Draft",
+            criterionId: criterion?.id,
+            preconditions: preconditions.trim() || undefined,
+            steps: steps.trim() || undefined,
             key: key.trim() || crypto.randomUUID(),
           });
       }}
@@ -110,6 +121,14 @@ function CaseForm({
             value={title}
             onChange={(e) => name(e.target.value)}
           />
+        </label>
+        <label>
+          Preconditions
+          <textarea value={preconditions} onChange={(e) => setPreconditions(e.target.value)} />
+        </label>
+        <label>
+          Steps
+          <textarea value={steps} onChange={(e) => setSteps(e.target.value)} />
         </label>
         <label>
           Expected result
@@ -130,15 +149,17 @@ function CaseForm({
             />
           </label>
           <div className="pickField">
-            Gate
+            Release role
             <Picker
-              label="Gate"
-              options={["optional", "mandatory", "latency"]}
+              label="Release role"
+              options={["optional", "mandatory"]}
               display={(v) => v[0].toUpperCase() + v.slice(1)}
               value={gate}
               onChange={choose}
             />
           </div>
+          <div className="pickField">Test type<Picker label="Test type" value={testType??"functional"}
+            options={["functional","performance"]} onChange={v=>setTestType(v as Case["testType"])} /></div>
         </div>
         <small>
           Use a unique report key for automated tests. A linked requirement
@@ -164,19 +185,19 @@ function CaseForm({
   );
 }
 
-function Evidence({ cases }: { cases: TraceRow["cases"] }) {
+function Evidence({ cases, build }: { cases: TraceRow["cases"]; build?: string }) {
   return (
     <div className="traceCases">
       <h3>Test cases · {cases.length}</h3>
       {!cases.length && <p>No linked test cases.</p>}
-      {cases.map(({ test, attempts, latest, defects }) => (
+      {cases.map(({ test, attempts, latest, defects, buildStatus }) => (
         <details key={test.id}>
           <summary>
             <ChevronRight />
             <span>
               {tc(test.id)} · {test.title}
             </span>
-            <b>{latest?.status ?? "Not run"}</b>
+            <b>{test.needsRetest ? "Needs retest" : buildStatus === "old" ? "Stale build" : buildStatus === "unknown" ? "Unknown build" : latest?.status ?? "Not run"}</b>
           </summary>
           <p>
             <strong>Expected</strong> {test.expected}
@@ -189,6 +210,8 @@ function Evidence({ cases }: { cases: TraceRow["cases"] }) {
               <small>
                 Run {a.id} · {a.status} · {a.source} ·{" "}
                 {new Date(a.at).toLocaleString()}
+                {a.build ? " · Build " + a.build : ""}
+                {build && (a.build ? (a.build !== build && " · Stale build") : " · Unknown build")}
                 {a.retryOf ? " · Retry of " + a.retryOf : ""}
               </small>
               <p>{a.evidence || "No evidence recorded."}</p>
@@ -208,7 +231,11 @@ function Evidence({ cases }: { cases: TraceRow["cases"] }) {
     </div>
   );
 }
-function Context({ row, jump }: { row: TraceRow; jump: (id: number) => void }) {
+function Context({ row, jump, addGap }: {
+  row: TraceRow;
+  jump: (id: number) => void;
+  addGap?: (criterion: Criterion) => void;
+}) {
   const r = row.requirement;
   const links = (items: Requirement[]) =>
     items.length
@@ -241,11 +268,17 @@ function Context({ row, jump }: { row: TraceRow; jump: (id: number) => void }) {
         </summary>
         {r.acceptance && <p>{r.acceptance}</p>}
         {r.criteria?.map((c) => (
-          <p key={c.id}>
-            {c.format === "Text"
+          <div className="traceCriterion" key={c.id}>
+            <p>{c.format === "Text"
               ? c.text
-              : "Given " + c.given + "\nWhen " + c.when + "\nThen " + c.then}
-          </p>
+              : "Given " + c.given + "\nWhen " + c.when + "\nThen " + c.then}</p>
+            {!linked(row, c) && (
+              <div className="traceActions">
+                <small>AC-{c.id} · No linked test case</small>
+                {addGap && <button onClick={() => addGap(c)}>Add test case for AC-{c.id}</button>}
+              </div>
+            )}
+          </div>
         ))}
         {!criteriaCount(r) && <p>No criteria yet.</p>}
       </details>
@@ -264,18 +297,38 @@ function Context({ row, jump }: { row: TraceRow; jump: (id: number) => void }) {
       <details>
         <summary>
           <ChevronRight />
-          Unresolved questions · {openQuestions(r).length}
+          Unresolved questions · {row.questions.length}
         </summary>
-        {openQuestions(r).map((q) => (
-          <p key={q.id}>
+        {row.questions.map(({ q, key }) => (
+          <p key={key}>
             {q.question}
             {q.blocking ? " · Blocking" : ""}
           </p>
         ))}
-        {!openQuestions(r).length && <p>No unresolved questions.</p>}
+        {!row.questions.length && <p>No unresolved questions.</p>}
       </details>
     </div>
   );
+}
+
+function linked(row: TraceRow, criterion: Criterion) {
+  return row.cases.some(({ test }) => criterion.caseIds?.includes(test.id));
+}
+
+function coverage(rows: TraceRow[]) {
+  const criteria = rows.flatMap((row) =>
+    (row.requirement.criteria ?? []).map((criterion) => linked(row, criterion)),
+  );
+  return [
+    { label: "Requirements mapped", count: rows.filter((row) => row.cases.length).length, total: rows.length },
+    { label: "Requirements with criteria", count: rows.filter((row) => criteriaCount(row.requirement) > 0).length, total: rows.length },
+    { label: "Criteria linked", count: criteria.filter(Boolean).length, total: criteria.length },
+    { label: "Requirements passed", count: rows.filter((row) => row.result === "Passed").length, total: rows.length },
+  ];
+}
+
+function percent(count: number, total: number) {
+  return total ? Math.round((100 * count) / total) : 0;
 }
 
 export function Traceability({
@@ -289,15 +342,39 @@ export function Traceability({
   inspect,
   canInspect,
   add,
+  loadPrevious,
+  exportMatrix,
+  spreadsheet,
 }: Props) {
   const rows = useMemo(() => buildTrace(data), [data]);
   const [query, search] = useState("");
   const [result, filter] = useState("");
   const [gap, gaps] = useState("");
   const [expanded, expand] = useState<number>();
+  const [seed, setSeed] = useState<Criterion>();
+  const [previous, setPrevious] = useState<TraceSnapshot>();
+  const [operation, setOperation] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [creating, create] = useState(false);
   const [message, notify] = useState("");
-  const mapped = rows.filter((row) => row.cases.length).length;
+  const metrics = coverage(rows);
+  const priorRows = useMemo(() => previous ? buildTrace(previous) : [], [previous]);
+  const priorMetrics = previous ? coverage(priorRows) : undefined;
+  const priorResults = new Map(priorRows.map((row) => [row.requirement.id, row]));
+  const currentIds = new Set(rows.map((row) => row.requirement.id));
+  const removedRows = priorRows.filter((row) => !currentIds.has(row.requirement.id));
+  async function runAction(run: () => Promise<void>) {
+    setOperation(true);
+    setActionError("");
+    notify("");
+    try {
+      await run();
+    } catch (e) {
+      setActionError(String(e));
+    } finally {
+      setOperation(false);
+    }
+  }
   const term = query.trim().toLowerCase();
   const visible = rows.filter(
     (row) =>
@@ -305,9 +382,11 @@ export function Traceability({
       includesTerm(row, term) &&
       (!gap ||
         (gap === "No criteria" && !criteriaCount(row.requirement)) ||
+        (gap === "Unlinked criteria" && row.requirement.criteria?.some((criterion) => !linked(row, criterion))) ||
+        (gap === "Stale build" && row.cases.some(({ buildStatus }) => buildStatus === "old" || buildStatus === "unknown")) ||
         (gap === "With defects" && defectCount(row) > 0) ||
         (gap === "Blocking questions" &&
-          openQuestions(row.requirement).some((q) => q.blocking))),
+          row.questions.some(({ q }) => q.blocking))),
   );
   function clear() {
     filter("");
@@ -323,7 +402,8 @@ export function Traceability({
         ?.scrollIntoView({ block: "nearest" }),
     );
   }
-  function compose(value: boolean) {
+  function compose(value: boolean, criterion?: Criterion) {
+    setSeed(criterion);
     create(value);
     writing(value);
     notify("");
@@ -335,7 +415,7 @@ export function Traceability({
       notify("Test case linked to " + code(test.req));
     }
   }
-  const frozen = creating || busy;
+  const frozen = creating || busy || operation;
   return (
     <section className="tracePage">
       <div className="reqHeader">
@@ -356,19 +436,16 @@ export function Traceability({
       ) : (
         <>
           <div className="traceCoverage">
-            <div>
-              <b>{Math.round((100 * mapped) / rows.length)}%</b> mapped
-            </div>
-            <progress
-              aria-label="Requirements with linked test cases"
-              value={mapped}
-              max={rows.length}
-            />
-            <small>
-              {mapped} of {rows.length} requirements ·{" "}
-              {rows.filter((r) => r.result === "Passed").length} passed
-            </small>
+            {metrics.map(({ label, count, total }, index) => (
+              <div className="traceMetric" key={label}>
+                <div><b>{percent(count, total)}%</b> {label}</div>
+                <progress aria-label={label} value={count} max={total || 1} />
+                <small>{count} of {total}{priorMetrics &&
+                  " · Previous " + percent(priorMetrics[index].count, priorMetrics[index].total) + "%"}</small>
+              </div>
+            ))}
             <button
+              className="filterToggle"
               disabled={frozen}
               aria-pressed={result === "Unmapped"}
               onClick={() => {
@@ -376,9 +453,30 @@ export function Traceability({
                 filter(result === "Unmapped" ? "" : "Unmapped");
               }}
             >
-              {rows.length - mapped} unmapped
+              {rows.length - metrics[0].count} unmapped
             </button>
           </div>
+          <div className="traceActions">
+            {loadPrevious && <button disabled={frozen} aria-pressed={!!previous}
+              onClick={() => {
+                if (previous) setPrevious(undefined);
+                else void runAction(async () => {
+                  const snapshot = await loadPrevious();
+                  if (snapshot) setPrevious(snapshot);
+                  else notify("No previous revision available.");
+                });
+              }}>{previous ? "Close comparison" : "Compare previous revision"}</button>}
+            <button disabled={frozen || !visible.length}
+              onClick={() => void runAction(() => exportMatrix("pdf", visible))}>Export PDF</button>
+            {spreadsheet && <button disabled={frozen || !visible.length}
+              onClick={() => void runAction(() => exportMatrix("xlsx", visible))}>Export XLSX</button>}
+          </div>
+          {previous && <p>Compared with revision {previous.revision} · Build {previous.build} · {new Date(previous.at).toLocaleString()}</p>}
+          {previous && removedRows.length > 0 && <details>
+            <summary>{removedRows.length} requirements removed from active scope</summary>
+            {removedRows.map(({ requirement, result }) => <p key={requirement.id}>{code(requirement.id)} · {requirement.title} · Was {result}</p>)}
+          </details>}
+          {actionError && <div role="alert">{actionError}</div>}
           <div className="reqToolbar">
             <label className="reqSearch">
               <Search />
@@ -405,7 +503,7 @@ export function Traceability({
               disabled={frozen}
               clear
               placeholder="All requirements"
-              options={["No criteria", "With defects", "Blocking questions"]}
+              options={["No criteria", "Unlinked criteria", "Stale build", "With defects", "Blocking questions"]}
               value={gap}
               onChange={gaps}
             />
@@ -417,16 +515,18 @@ export function Traceability({
           </div>
           {error && <div role="alert">{error}</div>}
           {message && <small role="status">{message}</small>}
-          <div className="traceHead">
-            <span>Requirement</span>
-            <span>Criteria</span>
-            <span>Cases</span>
-            <span>Result</span>
-            <span>Defects</span>
-          </div>
-          {!visible.length && <p>No matching requirements.</p>}
-          {visible.map((row) => {
+          <div className="scrollRegion traceRows" role="region" aria-label="Traceability results" tabIndex={0}>
+            <div className="traceHead scrollHeader">
+              <span>Requirement</span>
+              <span>Criteria</span>
+              <span>Cases</span>
+              <span>Result</span>
+              <span>Defects</span>
+            </div>
+            {!visible.length && <p>No matching requirements.</p>}
+            {visible.map((row) => {
             const r = row.requirement;
+            const prior = priorResults.get(r.id);
             return (
               <article key={r.id}>
                 <button
@@ -443,9 +543,12 @@ export function Traceability({
                     <small>{code(r.id)}</small>
                     <span title={r.title}>{r.title}</span>
                   </span>
-                  <span>{criteriaCount(r)}</span>
-                  <span>{row.cases.length}</span>
-                  <span data-outcome={row.result}>{row.result}</span>
+                  <span>{criteriaCount(r)}{prior && criteriaCount(prior.requirement) !== criteriaCount(r) && <small> · Was {criteriaCount(prior.requirement)}</small>}</span>
+                  <span>{row.cases.length}{prior && prior.cases.length !== row.cases.length && <small> · Was {prior.cases.length}</small>}</span>
+                  <span data-outcome={row.result}>{row.result}
+                    {previous && prior?.result !== row.result &&
+                      <small>{prior ? " · Was " + prior.result : " · New"}</small>}
+                  </span>
                   <span>{defectCount(row)}</span>
                 </button>
                 {expanded === r.id && (
@@ -465,7 +568,7 @@ export function Traceability({
                           onClick={() => compose(true)}
                         >
                           <Plus />
-                          Add test case
+                          {row.cases.length ? "Add test case" : "Cover unmapped requirement"}
                         </button>
                       )}
                     </div>
@@ -478,6 +581,7 @@ export function Traceability({
                       >
                         <CaseForm
                           requirement={r}
+                          criterion={seed}
                           existing={data.cases}
                           busy={busy}
                           submit={submit}
@@ -486,14 +590,16 @@ export function Traceability({
                       </SideEditor>
                     )}
                     <div className="traceSplit">
-                      <Context row={row} jump={jump} />
-                      <Evidence cases={row.cases} />
+                      <Context row={row} jump={jump}
+                        addGap={frozen || data.locked ? undefined : (criterion) => compose(true, criterion)} />
+                      <Evidence cases={row.cases} build={data.build} />
                     </div>
                   </div>
                 )}
               </article>
             );
-          })}
+            })}
+          </div>
         </>
       )}
     </section>

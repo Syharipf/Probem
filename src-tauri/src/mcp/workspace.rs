@@ -12,6 +12,7 @@ pub struct Workspace {
     db: Connection,
     project: String,
     writable: bool,
+    ci: bool,
     token: Option<String>,
     pub(super) role: String,
 }
@@ -198,6 +199,7 @@ impl Workspace {
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         )
         .map_err(storage)?;
+        crate::accounts::attach(&db, folder)?;
         let grant = crate::workspace::mcp_grant(
             &mut db,
             "P1",
@@ -205,9 +207,15 @@ impl Workspace {
             "mcp_issue",
             &json!({"write":writable}),
         )?;
-        Self::connect(folder, writable, grant["token"].as_str().map(str::to_owned))
+        Self::connect(folder, folder, writable, grant["token"].as_str().map(str::to_owned))
     }
-    pub fn connect(folder: &Path, writable: bool, token: Option<String>) -> Result<Self> {
+    pub fn connect(root: &Path, folder: &Path, writable: bool, token: Option<String>) -> Result<Self> {
+        Self::connect_scoped(root, folder, writable, token, false)
+    }
+    pub(super) fn connect_ci(root: &Path, folder: &Path, token: String) -> Result<Self> {
+        Self::connect_scoped(root, folder, true, Some(format!("ci:{token}")), true)
+    }
+    fn connect_scoped(root: &Path, folder: &Path, writable: bool, token: Option<String>, ci: bool) -> Result<Self> {
         let dir = folder
             .canonicalize()
             .map_err(|_| "Select an existing project folder")?
@@ -226,15 +234,21 @@ impl Workspace {
             flags | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )
         .map_err(storage)?;
+        crate::accounts::attach(&db, root)?;
         db.execute_batch("PRAGMA trusted_schema=OFF;")
             .map_err(storage)?;
-        let role = mcp_access(&db, token.as_deref(), writable)?;
+        let role = if ci {
+            crate::workspace::ci_access(&db, token.as_deref().ok_or("Missing import token")?)?
+        } else {
+            mcp_access(&db, token.as_deref(), writable)?
+        };
         let mut workspace = Self {
             role,
             token,
             db,
             project,
             writable,
+            ci,
         };
         workspace.snapshot()?;
         Ok(workspace)
@@ -246,10 +260,23 @@ impl Workspace {
             return Err("Project changed. Reconnect.".into());
         }
         let tx = self.db.transaction().map_err(storage)?;
-        if mcp_access(&tx, self.token.as_deref(), self.writable)? != self.role {
+        let current = if self.ci {
+            crate::workspace::ci_access(&tx, self.token.as_deref().ok_or("Missing import token")?)?
+        } else {
+            mcp_access(&tx, self.token.as_deref(), self.writable)?
+        };
+        if current != self.role {
             return Err("Access changed. Reconnect.".into());
         }
         live(&tx)
+    }
+
+    pub(super) fn import_report(&mut self, format: &str, receipt: &str, build: &str, raw: &str) -> Result<Value> {
+        let state = self.snapshot()?;
+        let token = self.token.as_deref().ok_or("Missing CI grant")?;
+        crate::workspace::import_ci(&mut self.db, &self.project,
+            &json!({"format":format,"receipt":receipt,"reportBuild":build,"raw":raw,
+                "version":state["version"],"retainReport":true}), token)
     }
 
     pub fn call(&mut self, tool: &str, args: &Value) -> Result<Value> {
@@ -431,11 +458,12 @@ mod tests {
     #[test]
     fn personal_access_is_scoped_and_revocable() {
         let dir = project();
-        assert!(Workspace::connect(dir.path(), false, None).is_err());
+        assert!(Workspace::connect(dir.path(), dir.path(), false, None).is_err());
         let mut reader = Workspace::open(dir.path(), false).unwrap();
-        assert!(Workspace::connect(dir.path(), true, reader.token.clone()).is_err());
+        assert!(Workspace::connect(dir.path(), dir.path(), true, reader.token.clone()).is_err());
         let copy = project();
         let mut db = Connection::open(dir.path().join(".probem/workspace.sqlite")).unwrap();
+        crate::accounts::attach(&db, dir.path()).unwrap();
         db.execute(
             "VACUUM INTO ?",
             [copy.path().join("clone.sqlite").to_str().unwrap()],
@@ -650,6 +678,7 @@ mod tests {
         use crate::workspace::{accounts, login, mcp_grant, perform};
         let folder = project();
         let mut db = Connection::open(folder.path().join(".probem/workspace.sqlite")).unwrap();
+        crate::accounts::attach(&db, folder.path()).unwrap();
         let setup = json!({"role":"lead","lead":"unique-lead-pass","password":"testing-pass"});
         let lead = login(&mut db, "P1", &setup, true).unwrap();
         let grant = mcp_grant(
@@ -661,6 +690,7 @@ mod tests {
         )
         .unwrap();
         let mut lead = Workspace::connect(
+            folder.path(),
             folder.path(),
             true,
             Some(grant["token"].as_str().unwrap().into()),
@@ -683,6 +713,7 @@ mod tests {
         let token = session["token"].as_str().unwrap();
         let grant = mcp_grant(&mut db, "P1", token, "mcp_issue", &json!({"write":true})).unwrap();
         let mut mcp = Workspace::connect(
+            folder.path(),
             folder.path(),
             true,
             Some(grant["token"].as_str().unwrap().into()),

@@ -37,6 +37,7 @@ fn result(samples: Vec<u64>) -> ImportedAttempt {
         key: "latency".into(),
         samples,
         k6: None,
+        duration_ms: None,
         status: "pass".into(),
         evidence: "sample set".into(),
     }
@@ -69,7 +70,7 @@ fn only_sufficient_jmeter_evidence_can_pass_latency() {
 #[test]
 fn rejected_batch_keeps_state_and_signoff() {
     let mut s = ready();
-    apply(&mut s, "sign", &json!({"reason":"Release blocked"})).unwrap();
+    apply(&mut s, "sign", &json!({"reason":"Release blocked","actor":"lead","actorRole":"lead"})).unwrap();
     let original = s.clone();
     let mut wrong = result(vec![200; 5]);
     wrong.key = "mandatory".into();
@@ -92,7 +93,11 @@ fn expired_or_wrong_case_waiver_never_unlocks_release() {
     )
     .unwrap();
     assert_eq!(s["decision"], "Conditional");
-    apply(&mut s, "sign", &json!({"reason":"accepted"})).unwrap();
+    assert!(apply(&mut s, "sign", &json!({"reason":"accepted","actor":"lead","actorRole":"lead"})).is_err());
+    apply(&mut s, "closure_settings", &json!({"reason":"Track accepted risk","settings":{"conditions":[
+        {"action":"Recheck latency","owner":"QA","due":"2099-01-01"}
+    ]}})).unwrap();
+    apply(&mut s, "sign", &json!({"reason":"accepted","actor":"lead","actorRole":"lead"})).unwrap();
     s["waivers"][0]["case"] = json!(1);
     calculate(&mut s);
     assert_eq!(s["decision"], "No-go");
@@ -148,6 +153,22 @@ fn requirement_analysis_blocks_approval_until_resolved() {
 }
 
 #[test]
+fn blocking_structured_clarification_prevents_baseline_approval() {
+    let mut state = ready();
+    revise(&mut state).unwrap();
+    let mut clarification = json!({"id":1,"question":"Which fixture?","answer":"","context":"",
+        "reference":"","status":"Open","blocking":true});
+    apply(&mut state, "requirement", &json!({"id":1,"clarifications":[clarification]})).unwrap();
+    assert!(apply(&mut state,"approve",&json!({})).unwrap_err().contains("questions"));
+    assert!(state["closureChecks"].as_array().unwrap().iter().any(|row|
+        row["rule"]=="Requirement questions" && row["status"]=="Blocking"));
+    clarification["status"]=json!("Resolved");
+    clarification["answer"]=json!("Use the local fixture.");
+    apply(&mut state,"requirement",&json!({"id":1,"clarifications":[clarification]})).unwrap();
+    apply(&mut state,"approve",&json!({})).unwrap();
+}
+
+#[test]
 fn invalid_requirement_updates_are_atomic() {
     let mut state = new_state();
     apply(
@@ -183,6 +204,37 @@ fn scope_is_independent_of_plan_and_survives_revision() {
     apply(&mut state, "approve", &json!({})).unwrap();
     revise(&mut state).unwrap();
     assert_eq!(state["scope"]["requirements"], json!([1]));
+}
+
+#[test]
+fn structured_scope_requires_reasons_measures_and_valid_exit_links() {
+    let mut state = new_state();
+    apply(&mut state, "planning", &json!({"section":"criteria","rows":[
+        {"title":"Checkout verified","phase":"Exit","status":"Pending","notes":"Review checkout evidence"}
+    ]})).unwrap();
+    let exit = state["planning"]["criteria"][0]["id"].as_str()
+        .map(str::to_owned).unwrap_or_else(|| "title:Checkout verified".into());
+    let scope = json!({"objectives":"Check payment","included":"","excluded":"","assumptions":"","requirements":[],
+        "exclusions":[{"item":"Mobile","reason":"Desktop-only release"}],
+        "objectiveMeasures":[{"objective":"Complete checkout","measure":"All payment cases pass","exitCriterion":exit}],
+        "assumptionReviews":[{"assumption":"Sandbox available","status":"Verified","evidence":"Access check"}]});
+    apply(&mut state, "scope", &json!({"scope":scope})).unwrap();
+    let saved = state.clone();
+    for (field, value) in [
+        ("exclusions", json!([{"item":"Mobile","reason":""}])),
+        ("objectiveMeasures", json!([{"objective":"Checkout","measure":"","exitCriterion":exit}])),
+        ("objectiveMeasures", json!([{"objective":"Checkout","measure":"All pass","exitCriterion":"unknown"}])),
+        ("assumptionReviews", json!([{"assumption":"Available","status":"Unknown"}])),
+    ] {
+        let mut invalid = scope.clone();
+        invalid[field] = value;
+        assert!(apply(&mut state, "scope", &json!({"scope":invalid})).is_err());
+        assert_eq!(state, saved);
+    }
+    apply(&mut state, "scope", &json!({"scope":{"objectives":"Changed narrative","included":"","excluded":"","assumptions":"","requirements":[]}})).unwrap();
+    for field in ["exclusions", "objectiveMeasures", "assumptionReviews"] {
+        assert_eq!(state["scope"][field], saved["scope"][field]);
+    }
 }
 
 #[test]
@@ -231,7 +283,10 @@ fn planning_validation_is_atomic_and_preserves_legacy_data() {
     }
     apply(&mut s, "approve", &json!({})).unwrap();
     revise(&mut s).unwrap();
-    assert_eq!(s["planning"]["quality"], payload["rows"]);
+    let mut persisted = s["planning"]["quality"][0].clone();
+    assert!(uuid::Uuid::parse_str(persisted["id"].as_str().unwrap()).is_ok());
+    persisted.as_object_mut().unwrap().remove("id");
+    assert_eq!(persisted, payload["rows"][0]);
 }
 
 #[test]
@@ -449,4 +504,138 @@ fn supporting_files_are_additive_and_bound_to_the_record() {
         assert!(apply(&mut s, "finding_files", &input).is_err());
         assert_eq!(s, before);
     }
+}
+
+#[test]
+fn delete_checks_legacy_ids_and_references_atomically() {
+    let mut state = new_state();
+    for title in ["A", "B"] {
+        apply(&mut state, "requirement", &json!({"title":title})).unwrap();
+    }
+    state.as_object_mut().unwrap().remove("lastRequirementId");
+    let remove = json!({"ids":[1,2]});
+    for section in ["case", "scope", "catalog", "mitigation"] {
+        let mut linked = state.clone();
+        match section {
+            "case" => apply(
+                &mut linked,
+                "case",
+                &json!({"req":2,"title":"Check","key":"check","gate":"mandatory","expected":"OK"}),
+            )
+            .unwrap(),
+            "scope" => linked["scope"]["requirements"] = json!([2]),
+            "catalog" => linked["catalog"]["scenarios"] = json!([{"req":"2"}]),
+            _ => linked["planning"]["mitigation"] = json!([{"risk":"2:1"}]),
+        }
+        let before = linked.clone();
+        assert!(apply(&mut linked, "requirement_delete", &remove).is_err());
+        assert_eq!(linked, before);
+    }
+    apply(&mut state, "requirement_delete", &remove).unwrap();
+    apply(&mut state, "requirement", &json!({"title":"C"})).unwrap();
+    assert_eq!(state["requirements"][0]["id"], 3);
+}
+
+#[test]
+fn approved_edit_requires_retest_without_erasing_evidence() {
+    let mut s = ready();
+    s["approved"] = json!(false);
+    let approval = json!({"id":1,"status":"Approved","description":"Login","source":"PRD","acceptance":"Valid accounts sign in"});
+    for missing in ["description", "source", "acceptance"] {
+        let mut incomplete = approval.clone();
+        incomplete[missing] = json!(" ");
+        let before = s.clone();
+        assert!(apply(&mut s, "requirement", &incomplete).is_err());
+        assert_eq!(s, before);
+    }
+    apply(&mut s, "requirement", &approval).unwrap();
+    apply(&mut s, "requirement", &approval).unwrap();
+    assert_eq!(s["requirements"][0]["status"], "Approved");
+    apply(
+        &mut s,
+        "requirements_bulk",
+        &json!({"ids":[1],"priority":"High"}),
+    )
+    .unwrap();
+    assert_eq!(s["requirements"][0]["status"], "In Review");
+    assert_eq!(s["cases"][0]["needsRetest"], true);
+    assert_eq!(s["cases"][1]["needsRetest"], true);
+    assert_eq!(s["metrics"]["passes"], 0);
+    assert_eq!(s["attempts"][0]["status"], "pass");
+    personal_apply(
+        &mut s,
+        "manual",
+        &json!({"case":1,"status":"skipped","evidence":"Later","outcomeReason":"Retest scheduled for the next session"}),
+    )
+    .unwrap();
+    assert_eq!(s["cases"][0]["needsRetest"], true);
+    personal_apply(
+        &mut s,
+        "manual",
+        &json!({"case":1,"status":"pass","evidence":"OK"}),
+    )
+    .unwrap();
+    assert!(s["cases"][0]["needsRetest"].is_null());
+    assert_eq!(s["cases"][1]["needsRetest"], true);
+    assert_eq!(s["metrics"]["passes"], 1);
+}
+
+#[test]
+fn requirement_bulk_edits_preserve_individual_tags_and_validate_each_row() {
+    let mut s = new_state();
+    for name in ["Login", "Signup"] {
+        apply(&mut s, "requirement", &json!({"title":name, "tags":[name]})).unwrap();
+    }
+    apply(&mut s, "requirements_bulk", &json!({
+        "ids":[1,2], "module":"Auth", "feature":"Accounts", "assignee":"Ayu", "addTag":"login"
+    })).unwrap();
+    let rows = &s["requirements"];
+    assert_eq!(rows[0]["tags"], json!(["Login"]));
+    assert_eq!(rows[1]["tags"], json!(["Signup","login"]));
+    assert_eq!(rows[0]["module"], "Auth");
+    assert_eq!(rows[1]["feature"], "Accounts");
+    assert_eq!(rows[1]["assignee"], "Ayu");
+    apply(&mut s, "requirements_bulk", &json!({"ids":[1,2], "removeTag":"LOGIN"})).unwrap();
+    assert_eq!(s["requirements"][1]["tags"], json!(["Signup"]));
+    let before = s.clone();
+    assert!(apply(&mut s, "requirements_bulk", &json!({"ids":[1,2],"addTag":"a".repeat(129)})).is_err());
+    assert_eq!(s, before);
+}
+
+#[test]
+fn criterion_links_reject_unknown_cases_and_only_invalidate_related_evidence() {
+    let mut state = ready();
+    state["approved"] = json!(false);
+    let mut row = json!({"id":1,"format":"Text","text":"Shows receipt","given":"","when":"","then":"","caseIds":[1]});
+    let patch = |row: &V| json!({"id":1,"criteria":[row]});
+    apply(&mut state, "requirement", &patch(&row)).unwrap();
+    let before = state.clone();
+    for invalid in [json!([1,1]), json!([999])] {
+        row["caseIds"] = invalid;
+        assert!(apply(&mut state, "requirement", &patch(&row)).is_err());
+    }
+    let invalid = json!({"req":1,"criterionId":2,"key":"unknown","title":"Missing","expected":"OK","gate":"mandatory"});
+    assert!(apply(&mut state, "case", &invalid).is_err());
+    assert_eq!(state, before);
+    row["caseIds"] = json!([1]);
+    row["text"] = json!("Shows order number");
+    apply(&mut state, "requirement", &patch(&row)).unwrap();
+    assert_eq!(state["cases"][0]["needsRetest"], true);
+    assert!(state["cases"][1]["needsRetest"].is_null());
+    assert_eq!(state["attempts"], before["attempts"]);
+}
+
+#[test]
+fn a_release_requiring_two_signatures_needs_distinct_current_reviewers() {
+    let mut s = ready();
+    apply(&mut s, "closure_settings", &json!({
+        "actor":"lead-1","reason":"Independent review","settings":{"requireDualSignature":true}
+    })).unwrap();
+    let first = json!({"actor":"lead-1","actorRole":"lead","reason":"First review"});
+    apply(&mut s, "sign", &first).unwrap();
+    assert_eq!(s["signoff"], "");
+    assert_eq!(s["activeSignatures"].as_array().unwrap().len(), 1);
+    assert!(apply(&mut s, "sign", &first).is_err());
+    apply(&mut s, "sign", &json!({"actor":"lead-2","actorRole":"lead","reason":"Second review"})).unwrap();
+    assert!(s["signoff"].as_str().unwrap().contains("lead-1 + lead-2"));
 }

@@ -1,7 +1,7 @@
 import { available } from "../hosted";
 import { useState, useRef, useLayoutEffect, useId } from "react";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
-import { stages, overview, settings, type Menu } from "../navigation";
+import { assuranceMenu, navigationLabel, stages, overview, settings, type Menu } from "../navigation";
 
 export type Position = { stage?: string; menu: Menu; child?: string };
 type Branch = { stage?: string; menu?: Menu };
@@ -20,7 +20,10 @@ export function Breadcrumbs({
   const { stage, menu, child } = position;
   const levels: { label: string; branch: Branch }[] = [];
   if (stage) levels.push({ label: stage, branch: { stage } });
-  if (child) levels.push({ label: menu[0], branch: { stage, menu } });
+  if (child && menu === assuranceMenu) {
+    levels.push({ label: menu[0], branch: { menu } });
+    levels.push({ label: navigationLabel(child), branch: { stage, menu } });
+  } else if (child) levels.push({ label: menu[0], branch: { stage, menu } });
   if (!levels.length) levels.push({ label: "Overview", branch: {} });
   const [popup, setPopup] = useState<{ index: number; branch: Branch }>();
   const nav = useRef<HTMLElement>(null);
@@ -123,7 +126,7 @@ export function Breadcrumbs({
         )}
         {branch.menu
           ? branch.menu[2]?.filter(available).map((name) =>
-              entry(name, child === name, false, () =>
+              entry(navigationLabel(name), child === name, false, () =>
                 navigate({
                   stage: branch.stage,
                   menu: branch.menu!,
@@ -146,6 +149,9 @@ export function Breadcrumbs({
                   entry(s.name, stage === s.name, true, () =>
                     open({ stage: s.name }),
                   ),
+                ),
+                entry(assuranceMenu[0], menu === assuranceMenu, true, () =>
+                  open({ menu: assuranceMenu }),
                 ),
                 entry(settings[0], menu === settings, true, () =>
                   open({ menu: settings }),

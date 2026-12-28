@@ -1,3 +1,4 @@
+import { RiskSignals, lacksTest } from "./RiskSignals";
 import { useState } from "react";
 import { ChevronDown, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import {
@@ -7,6 +8,7 @@ import {
   type Risk,
 } from "../../workspace";
 import { code } from "./model";
+import { overdue } from "./analysisDates";
 import { Picker } from "./Picker";
 import { RiskMatrix } from "./RiskMatrix";
 import {
@@ -21,7 +23,14 @@ import {
 } from "./riskModel";
 import "./risk-register.css";
 
-type Props = {
+export type RiskActions = {
+  accept?: (id: number, riskId: number, reason: string, until: string) => Promise<boolean>;
+  endorse?: (id: number, riskId: number, note: string) => Promise<boolean>;
+  fromDefect?: (id: number) => Promise<boolean>;
+  defects: { id: number; title: string; requirement: number; severity: string }[];
+};
+
+type Props = RiskActions & {
   active: Requirement[];
   busy: boolean;
   locked: boolean;
@@ -35,6 +44,8 @@ const scopes = [
   { name: "Unresolved", test: unresolved },
   { name: "Unresolved high & critical", test: urgent },
   { name: "High & critical without mitigation", test: missingMitigation },
+  { name: "High & critical without tests", test: lacksTest },
+  { name: "Expired acceptances", test: (risk: Risk) => overdue(risk.acceptance?.until) },
 ];
 export function RiskRegister({
   active,
@@ -44,6 +55,10 @@ export function RiskRegister({
   error,
   start,
   remove,
+  accept,
+  endorse,
+  fromDefect,
+  defects,
 }: Props) {
   const [scope, setScope] = useState(0);
   const [query, search] = useState("");
@@ -54,6 +69,8 @@ export function RiskRegister({
   const [expanded, expand] = useState("");
   const [deleting, confirm] = useState("");
   const [order, sort] = useState("Highest score");
+  const [defect, selectDefect] = useState("");
+  const [approval, approve] = useState({ key: "", reason: "", until: "" });
   const labels = new Map(
     active.map((r) => [String(r.id), code(r.id) + " · " + r.title]),
   );
@@ -98,10 +115,12 @@ export function RiskRegister({
       (r.risks?.length ?? 0) < 100,
   );
   const legacy = active.filter((r) => r.risk?.trim());
+  const available = defects.filter((d) => !rows.some(({ risk }) => risk.defectId === d.id));
   function resetSelection() {
     pick(undefined);
     confirm("");
     expand("");
+    approve({ key: "", reason: "", until: "" });
   }
   function clear() {
     resetSelection();
@@ -140,6 +159,22 @@ export function RiskRegister({
       </div>
       {error && <div role="alert">{error}</div>}
       {message && <small role="status">{message}</small>}
+      {fromDefect && available.length > 0 && (
+        <div className="riskActions">
+          <Picker label="High or Critical defect" value={defect} clear searchable
+            placeholder="Select a High or Critical defect"
+            options={available.map((item) => String(item.id))}
+            display={(id) => {
+              const item = available.find((entry) => String(entry.id) === id);
+              return item ? `DEF-${id.padStart(3, "0")} · ${item.severity} · ${code(item.requirement)} · ${item.title}` : "";
+            }}
+            onChange={selectDefect} disabled={busy} />
+          <button disabled={busy || !available.some((item) => String(item.id) === defect)}
+            onClick={async () => { if (await fromDefect(Number(defect))) selectDefect(""); }}>
+            <Plus /> Create risk from defect
+          </button>
+        </div>
+      )}
       {legacy.length > 0 && (
         <details className="legacyRisk">
           <summary>Original notes without scores · {legacy.length}</summary>
@@ -205,7 +240,7 @@ export function RiskRegister({
               value={status}
               clear
               placeholder="All statuses"
-              options={scope ? ["Open", "Mitigating"] : riskStatuses}
+              options={riskStatuses}
               onChange={(v) => {
                 setStatus(v);
                 resetSelection();
@@ -247,8 +282,8 @@ export function RiskRegister({
               </p>
             </div>
           )}
-          {shown.length > 0 && (
-            <div className="recordLine recordHead bookOpen">
+          {shown.length > 0 && <div className="scrollRegion riskRows" role="region" aria-label="Risk register results" tabIndex={0}>
+            <div className="recordLine recordHead bookOpen scrollHeader">
               <span>ID</span>
               <span>Risk</span>
               <span>Requirement</span>
@@ -256,7 +291,6 @@ export function RiskRegister({
               <span>Score</span>
               <span>Status</span>
             </div>
-          )}
           {shown.map(({ risk, owner, key }) => (
             <article key={key} className="bookRow">
               <button
@@ -276,11 +310,14 @@ export function RiskRegister({
                 <span className="riskScore">{score(risk)}</span>
                 <span className="recordStatus" data-result={risk.status}>
                   {risk.status}
+                  {overdue(risk.acceptance?.until) && <small className="riskFatal"> · Expired</small>}
+                  {(risk.impact === 5 || risk.residualImpact === 5) && <small className="riskFatal"> · Severe impact</small>}
                 </span>
                 <ChevronDown />
               </button>
               {expanded === key && (
                 <div className="bookMore">
+                  <RiskSignals risk={risk} />
                   <small>
                     {risk.category} · Likelihood {risk.likelihood} × impact{" "}
                     {risk.impact}
@@ -290,6 +327,62 @@ export function RiskRegister({
                     <strong>Mitigation</strong>{" "}
                     {risk.mitigation || "Not recorded"}
                   </p>
+                  {risk.defectId && <p>Source defect · DEF-{String(risk.defectId).padStart(3, "0")}</p>}
+                  {risk.acceptance && (
+                    <div>
+                      <h3>{risk.status === "Pending approval" ? "Proposed risk acceptance" : "Risk acceptance"}</h3>
+                      <p>{risk.acceptance.by} · {new Date(risk.acceptance.at).toLocaleDateString()} · Valid through {risk.acceptance.until}</p>
+                      <p>{risk.acceptance.reason}</p>
+                      {risk.acceptance.approvals?.map((decision) => (
+                        <p key={decision.actor}>{decision.role === "pm" ? "Product Manager" : "QA Lead"} approved · {decision.note}</p>
+                      ))}
+                      {endorse && risk.status === "Pending approval" && <form className="riskForm"
+                        onSubmit={async (event) => {
+                          event.preventDefault();
+                          const form = event.currentTarget;
+                          const note = new FormData(form).get("note")?.toString().trim();
+                          if (note && await endorse(owner.id, risk.id, note)) form.reset();
+                        }}>
+                        <label>Approval note<textarea name="note" required maxLength={4096} disabled={busy} /></label>
+                        <button disabled={busy}>Approve proposed acceptance</button>
+                      </form>}
+                    </div>
+                  )}
+                  {risk.status === "Accepted" && !risk.acceptance && <p>Approval details were not recorded.</p>}
+                  {!!risk.scoreHistory?.length && <details>
+                    <summary>Score history · {risk.scoreHistory.length}</summary>
+                    <ul>
+                      {[...risk.scoreHistory].reverse().map((entry, index, history) => {
+                        const delta = history[index + 1] ? entry.score - history[index + 1].score : 0;
+                        return <li key={index}>
+                          Revision {entry.revision}{entry.build && " · " + entry.build} ·{" "}
+                          {new Date(entry.at).toLocaleString()} · Score {entry.score}
+                          {delta !== 0 && (delta > 0 ? " (+" : " (") + delta + ")"}
+                          {entry.residual != null && " · Residual " + entry.residual}
+                        </li>;
+                      })}
+                    </ul>
+                  </details>}
+                  {accept && risk.status !== "Closed" && (approval.key === key ? (
+                    <form className="riskForm" onSubmit={async (event) => {
+                      event.preventDefault();
+                      if (await accept(owner.id, risk.id, approval.reason.trim(), approval.until))
+                        approve({ key: "", reason: "", until: "" });
+                    }}>
+                      <fieldset disabled={busy}>
+                        <label>Reason<textarea required maxLength={4096} value={approval.reason}
+                          onChange={(e) => approve({ ...approval, reason: e.target.value })} /></label>
+                        <label>Valid through<input type="date" required value={approval.until}
+                          onChange={(e) => approve({ ...approval, until: e.target.value })} /></label>
+                        <div className="riskActions">
+                          <button type="button" onClick={() => approve({ key: "", reason: "", until: "" })}>Cancel</button>
+                          <button className="primary" disabled={!approval.reason.trim() || overdue(approval.until)}>Save acceptance</button>
+                        </div>
+                      </fieldset>
+                    </form>
+                  ) : <button disabled={busy} onClick={() => approve({
+                    key, reason: "", until: "",
+                  })}>{risk.status === "Accepted" ? "Renew acceptance" : "Accept risk"}</button>)}
                   {!locked && (
                     <div className="riskActions">
                       {deleting === key ? (
@@ -329,6 +422,7 @@ export function RiskRegister({
               )}
             </article>
           ))}
+          </div>}
         </div>
       </div>
     </div>

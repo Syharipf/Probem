@@ -1,3 +1,4 @@
+mod cleanup;
 mod sheet;
 use super::*;
 use rusqlite::Connection;
@@ -60,6 +61,61 @@ fn safe_name(name: &str) -> bool {
         && !name.contains(['/', '\\', ':'])
         && !name.ends_with([' ', '.'])
         && !name.chars().any(char::is_control)
+}
+
+fn evidence_bundle(db: &Connection, directory: &Path, state: &Value, id: &str, include_attachments: bool) -> Result<Vec<u8>> {
+    let run=state["testRuns"].as_array().and_then(|runs|runs.iter().find(|run|run["id"]==id))
+        .ok_or("Choose an existing test run")?;
+    let attempts=state["attempts"].as_array().into_iter().flatten().filter(|attempt|attempt["runId"]==id);
+    let mut zip=zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options=zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let archive_error=|_| "Cannot create the run evidence ZIP";
+    let mut seen=std::collections::HashSet::<String>::new();
+    let mut reports=std::collections::HashSet::<i64>::new();
+    let mut bytes=0usize;
+    let mut rows=Vec::new();
+    for attempt in attempts {
+        let text=|key| crate::domain::evidence::safe_text(attempt[key].as_str().unwrap_or_default());
+        let attachments=attempt["attachments"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        for id in attachments.filter(|_| include_attachments) {
+            if !seen.insert(id.to_owned()) { continue; }
+            let file=read_file(&attachment_path(directory,id)?,ATTACHMENT_LIMIT)?;
+            bytes+=file.len();
+            if bytes>64*1024*1024 { return Err("Run evidence exceeds 64 MiB".into()); }
+            zip.start_file(format!("attachments/{id}"),options).map_err(archive_error)?;
+            zip.write_all(&file).map_err(|_|"Cannot create the run evidence ZIP")?;
+        }
+        if let Some(job) = attempt["reportJob"].as_i64().filter(|job| include_attachments && reports.insert(*job)) {
+            for artifact in crate::workspace::import_review::artifacts(db, job)? {
+                bytes += artifact.content.len();
+                if bytes > 64*1024*1024 { return Err("Run evidence exceeds 64 MiB".into()); }
+                zip.start_file(format!("reports/{}", artifact.name),options).map_err(archive_error)?;
+                zip.write_all(&artifact.content).map_err(|_|"Cannot create the run evidence ZIP")?;
+            }
+        }
+        let corrections=attempt["corrections"].as_array().into_iter().flatten().map(|row| {
+            let safe=|key| crate::domain::evidence::safe_text(row[key].as_str().unwrap_or_default());
+            json!({"at":row["at"],"actor":row["actor"],"reason":safe("reason"),"text":safe("text"),
+                "triage":row["triage"],"quarantine":row["quarantine"]})
+        }).collect::<Vec<_>>();
+        let steps=attempt["steps"].as_array().into_iter().flatten().map(|row| {
+            json!({"index":row["index"],"status":row["status"],"note":crate::domain::evidence::safe_text(row["note"].as_str().unwrap_or_default())})
+        }).collect::<Vec<_>>();
+        rows.push(json!({"id":attempt["id"],"case":attempt["case"],"at":attempt["at"],"status":attempt["status"],
+            "source":attempt["source"],"evidence":text("evidence"),"outcomeReason":text("outcomeReason"),
+            "caseVersion":attempt["caseVersion"],"datasetId":attempt["datasetId"],"durationMs":attempt["durationMs"],
+            "reportJob":attempt["reportJob"],"corrections":corrections,"steps":steps,
+            "attachments":if include_attachments { attempt["attachments"].clone() } else { json!([]) }}));
+    }
+    if rows.is_empty() { return Err("No evidence in this run for the current revision".into()); }
+    let manifest=json!({"format":"probem-run-evidence-v1","run":{"id":run["id"],"title":crate::domain::evidence::safe_text(run["title"].as_str().unwrap_or_default()),
+        "build":run["build"],"revision":run["revision"],"status":run["status"]},
+        "attachmentsIncluded":include_attachments,"attempts":rows});
+    let content=serde_json::to_vec_pretty(&manifest).map_err(|_|"Cannot encode run evidence")?;
+    if bytes+content.len()>64*1024*1024 { return Err("Run evidence exceeds 64 MiB".into()); }
+    zip.start_file("evidence.json",options).map_err(archive_error)?;
+    zip.write_all(&content).map_err(|_|"Cannot create the run evidence ZIP")?;
+    Ok(zip.finish().map_err(archive_error)?.into_inner())
 }
 
 fn attachment_path(directory: &Path, id: &str) -> Result<PathBuf> {
@@ -138,7 +194,47 @@ impl FileAction<'_> {
         let mut dialog = app.dialog().file();
         let mut output = None;
         match op {
-            "attach_requirement" | "import_requirements_file" => {
+            "paste_evidence" => {
+                use base64::Engine;
+                if !matches!(role.as_str(),"personal"|"tester"|"lead") {
+                    return Err("Requires a tester session".into());
+                }
+                let contents=input["contents"].as_str().filter(|v|v.len()<=14*1024*1024)
+                    .ok_or("Screenshot must fit within 10 MiB")?;
+                let bytes=base64::engine::general_purpose::STANDARD.decode(contents).map_err(|_|"Invalid screenshot")?;
+                if image_type(&bytes)!=Some("image/png") { return Err("Paste a PNG screenshot".into()); }
+                return store_attachment(self.directory,"clipboard.png",&bytes);
+            }
+            "download_source_report" => {
+                if !matches!(role.as_str(),"personal"|"tester"|"lead") {
+                    return Err("Requires a tester session".into());
+                }
+                let id=input["id"].as_i64().ok_or("Choose a source report")?;
+                dialog=dialog.set_file_name(format!("report-J{id}.txt"));
+                output=Some(crate::workspace::import_review::report(self.db,id)?.into_bytes());
+            }
+            "download_report_artifact" => {
+                if !matches!(role.as_str(),"personal"|"tester"|"lead") { return Err("Requires a tester session".into()); }
+                let id=input["id"].as_i64().ok_or("Choose a source report")?;
+                let index=input["index"].as_u64().filter(|value| *value<12).ok_or("Choose a report attachment")?;
+                let artifact=crate::workspace::import_review::artifacts(self.db,id)?.into_iter().nth(index as usize)
+                    .ok_or("Report attachment is unavailable")?;
+                dialog=dialog.set_file_name(artifact.name);
+                output=Some(artifact.content);
+            }
+            "export_evidence_bundle" => {
+                if !matches!(role.as_str(),"personal"|"tester"|"lead") {
+                    return Err("Requires a tester session".into());
+                }
+                let run=field(input,"runId")?;
+                let state=live(self.db)?;
+                dialog=dialog.set_file_name("probem-run-evidence.zip").add_filter("Evidence ZIP",&["zip"]);
+                output=Some(evidence_bundle(self.db,self.directory,&state,run,input["includeAttachments"]==true)?);
+            }
+            "unused_attachments" | "delete_unused_attachments" => {
+                return cleanup::run(self, op, input)
+            }
+            "attach_requirement" | "import_requirements_file" | "import_case_file" => {
                 if role != "personal"
                     && (!matches!(role.as_str(), "lead" | "tester")
                         || live(self.db)?["approved"] == true)
@@ -153,6 +249,8 @@ impl FileAction<'_> {
                 }
                 if op == "import_requirements_file" {
                     dialog = dialog.add_filter("Requirements", &["csv", "xlsx"])
+                } else if op == "import_case_file" {
+                    dialog = dialog.add_filter("Test cases", &["csv", "xlsx"])
                 }
             }
             "attach_finding" => {
@@ -164,6 +262,18 @@ impl FileAction<'_> {
                 use base64::Engine;
                 let path = attachment_path(self.directory, field(input, "attachment")?)?;
                 let bytes = read_file(&path, ATTACHMENT_LIMIT)?;
+                if input["document"] == true {
+                    if bytes.starts_with(b"%PDF-") {
+                        return Ok(json!({"pdf": base64::engine::general_purpose::STANDARD.encode(bytes)}));
+                    }
+                    if image_type(&bytes).is_none() {
+                        let text = std::str::from_utf8(&bytes)
+                            .ok().filter(|text| !text.contains('\0'))
+                            .ok_or("Cannot preview this file. Download it to open it.")?;
+                        let end = text.floor_char_boundary(128 * 1024);
+                        return Ok(json!({"text": &text[..end], "truncated": end < text.len()}));
+                    }
+                }
                 let mime =
                     image_type(&bytes).ok_or("Preview supports PNG, JPEG, GIF and WebP images.")?;
                 return Ok(json!(format!(
@@ -179,12 +289,20 @@ impl FileAction<'_> {
             }
             "download_stage" => {
                 let name = field(input, "filename")?;
-                let extension = if name.ends_with(".pdf") {
+                let extension = if name == ".env.example" {
+                    "example"
+                } else if name.ends_with(".pdf") {
                     "pdf"
+                } else if name.ends_with(".feature") {
+                    "feature"
+                } else if name.ends_with(".xlsx") {
+                    "xlsx"
+                } else if name.ends_with(".csv") {
+                    "csv"
                 } else if name.ends_with(".json") {
                     "json"
                 } else {
-                    return Err("Choose PDF or JSON.".into());
+                    return Err("Choose PDF, XLSX, CSV, JSON, a feature file or an environment template.".into());
                 };
                 if !safe_name(name)
                     || !name
@@ -239,7 +357,7 @@ impl FileAction<'_> {
                     path
                 };
                 if path.extension().and_then(|v| v.to_str()) != Some(ext) {
-                    return Err("Keep the selected PDF or JSON extension.".into());
+                    return Err("Keep the selected document extension.".into());
                 }
                 save(&path, &bytes)?;
                 json!(path.display().to_string())
@@ -249,6 +367,13 @@ impl FileAction<'_> {
             }
         } else if matches!(op, "attach_requirement" | "attach_finding") {
             attach(self.directory, &path)?
+        } else if op == "import_case_file" {
+            let extension = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            json!(sheet::raw(&read_file(&path, IMPORT_LIMIT)?, &extension)?)
         } else {
             let extension = path
                 .extension()
@@ -321,6 +446,39 @@ fn stage_bytes(extension: &str, contents: &str) -> Result<Vec<u8>> {
             }
             Ok(bytes)
         }
+        "feature" if contents.starts_with("Feature:") && !contents.contains('\0') => {
+            Ok(contents.as_bytes().to_vec())
+        }
+        "csv" if !contents.contains('\0') => Ok(contents.as_bytes().to_vec()),
+        "example" => {
+            if contents.is_empty() || contents.len() > 52_000 || !contents.lines().all(|line| {
+                line.strip_suffix('=').is_some_and(|name| !name.is_empty() && name.len() <= 128
+                    && name.bytes().enumerate().all(|(index, byte)| {
+                        byte == b'_' || byte.is_ascii_alphabetic() || index > 0 && byte.is_ascii_digit()
+                    }))
+            }) {
+                return Err("Environment templates contain names with empty values.".into());
+            }
+            Ok(contents.as_bytes().to_vec())
+        }
+        "xlsx" => {
+            let rows: Vec<Vec<String>> = serde_json::from_str(contents).map_err(|_| "Invalid matrix rows")?;
+            let width = rows.first().map_or(0, Vec::len);
+            if !(1..=50).contains(&width) || rows.len() > 50_000
+                || rows.iter().any(|row| row.len() != width || row.iter().any(|cell| cell.len() > 8192))
+            {
+                return Err("Invalid matrix dimensions or cell size".into());
+            }
+            let mut book = rust_xlsxwriter::Workbook::new();
+            let sheet = book.add_worksheet();
+            for (row, cells) in rows.iter().enumerate() {
+                for (col, cell) in cells.iter().enumerate() {
+                    sheet.write_string(row as u32, col as u16, cell).map_err(|_| "Cannot build traceability workbook")?;
+                }
+            }
+            sheet.set_freeze_panes(1, 0).map_err(|_| "Cannot format matrix")?;
+            book.save_to_buffer().map_err(|_| "Cannot write traceability workbook".into())
+        }
         "json" => {
             serde_json::from_str::<serde::de::IgnoredAny>(contents)
                 .map_err(|_| "Invalid JSON document.")?;
@@ -336,5 +494,13 @@ fn validates_stage_file_format() {
     assert!(stage_bytes("json", "{").is_err());
     assert!(stage_bytes("pdf", "bad data").is_err());
     assert!(stage_bytes("pdf", "JVBERi0=").is_err());
+    assert!(stage_bytes("feature", "Feature: Login").is_ok());
+    assert!(stage_bytes("feature", "invalid").is_err());
+    assert!(stage_bytes("csv", "ID,Decision\r\n1,Resolved\r\n").is_ok());
+    assert!(stage_bytes("example", "API_TOKEN=\nWORKSPACE_2=\n").is_ok());
+    assert!(stage_bytes("example", "API_TOKEN=fixture\n").is_err());
+    let matrix = stage_bytes("xlsx", r#"[["ID","Value"],["REQ-001","=1+1"]]"#).unwrap();
+    assert!(matrix.starts_with(b"PK"));
+    assert!(stage_bytes("xlsx", r#"[["ID"],["one","two"]]"#).is_err());
     assert!(stage_bytes("html", "{}").is_err());
 }

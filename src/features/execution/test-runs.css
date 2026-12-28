@@ -1,0 +1,14 @@
+.runFields, .runAssignments { display: grid; gap: .7rem; }
+.testRuns .stageCard { margin-block: .8rem; }
+.runAssignments { max-height: 17rem; overflow: auto; }
+.runAssignment { display: grid; grid-template-columns: 1fr minmax(10rem, 1fr); align-items: center; gap: .7rem; }
+.runAssignment input[type="checkbox"] { width: auto; }
+.runAssignments > button { text-align: start; }
+.runAssignments > button[aria-pressed="true"] { background: var(--panel); outline: 1px solid currentColor; }
+.runProgress, .runComparison { display: flex; gap: .85rem; flex-wrap: wrap; }
+.runProgress span { padding: .25rem .55rem; border: 1px solid var(--line); border-radius: .4rem; }
+.runProcedure { padding-inline-start: 1.4rem; }
+.runProcedure li { margin-block: .6rem; }
+.runText { white-space: pre-wrap; }
+.runInline { display: inline; }
+@media (max-width: 640px) { .runAssignment { grid-template-columns: 1fr; } }

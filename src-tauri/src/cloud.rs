@@ -8,7 +8,6 @@ use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
     net::TcpListener,
-    process::Command,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -89,26 +88,9 @@ fn callback(request: &str) -> Option<String> {
         .map(|(_, v)| v.into_owned())
 }
 fn browser(url: Url) -> Result<String> {
-    let listener =
-        TcpListener::bind(LOCAL).map_err(|_| "Google sign-in port 42873 is already in use.")?;
+    let listener = TcpListener::bind(LOCAL).map_err(|_| "Sign-in port 42873 is already in use.")?;
     listener.set_nonblocking(true).map_err(|_| NETWORK)?;
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = Command::new("rundll32.exe");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    };
-    #[cfg(target_os = "macos")]
-    let mut cmd = Command::new("open");
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut cmd = Command::new("xdg-open");
-    let mut child = cmd
-        .arg(url.as_str())
-        .spawn()
-        .map_err(|_| "Could not open the browser.")?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
+    crate::desktop_oauth::open_browser(&url)?;
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(150) {
         let (mut stream, _) = match listener.accept() {
@@ -138,18 +120,22 @@ fn browser(url: Url) -> Result<String> {
             return Ok(code);
         }
         if req.starts_with("GET /auth/callback?error") {
-            return Err("Google sign-in cancelled.".into());
+            return Err("Sign-in cancelled.".into());
         }
     }
-    Err("Google sign-in timed out.".into())
+    Err("Sign-in timed out.".into())
 }
 
 #[tauri::command]
 pub async fn cloud_login() -> Result<Value> {
-    let (origin, key) = config()?;
     if let Some(s) = session()?.as_ref() {
         return Ok(s.user.clone());
     }
+    install(parse_session(&oauth_exchange("google").await?)?)
+}
+
+async fn oauth_exchange(provider: &str) -> Result<Value> {
+    let (origin, key) = config()?;
     let settings = client()?
         .get(format!("{origin}/auth/v1/settings"))
         .header("apikey", key)
@@ -161,10 +147,10 @@ pub async fn cloud_login() -> Result<Value> {
         .json::<Value>()
         .await
         .map_err(|_| NETWORK)?;
-    match settings["external"]["google"].as_bool() {
+    match settings["external"][provider].as_bool() {
         Some(true) => {}
         Some(false) => {
-            return Err("Google sign-in is disabled in Supabase. Use email instead.".into())
+            return Err("This provider is disabled in the configured Supabase project.".into())
         }
         None => return Err(NETWORK.into()),
     }
@@ -174,11 +160,14 @@ pub async fn cloud_login() -> Result<Value> {
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let mut url = Url::parse(&format!("{origin}/auth/v1/authorize")).map_err(|_| UNAVAILABLE)?;
     url.query_pairs_mut()
-        .append_pair("provider", "google")
+        .append_pair("provider", provider)
         .append_pair("redirect_to", CALLBACK)
         .append_pair("code_challenge", &challenge)
-        .append_pair("code_challenge_method", "s256")
-        .append_pair("prompt", "select_account");
+        .append_pair("code_challenge_method", "s256");
+    if provider == "google" {
+        url.query_pairs_mut()
+            .append_pair("prompt", "select_account");
+    }
     let code = tauri::async_runtime::spawn_blocking(move || browser(url))
         .await
         .map_err(|_| "Browser unavailable")??;
@@ -197,11 +186,11 @@ pub async fn cloud_login() -> Result<Value> {
         .map_err(|_| SIGN_IN)?;
     if !data["user"]["identities"]
         .as_array()
-        .is_some_and(|ids| ids.iter().any(|i| i["provider"] == "google"))
+        .is_some_and(|ids| ids.iter().any(|i| i["provider"] == provider))
     {
-        return Err("A confirmed Google account is required.".into());
+        return Err("A confirmed account from the selected provider is required.".into());
     }
-    install(parse_session(&data)?)
+    Ok(data)
 }
 
 fn parse_session(data: &Value) -> Result<Session> {

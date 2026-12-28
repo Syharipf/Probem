@@ -39,6 +39,7 @@ import {
   TriangleAlert,
   Unplug,
   Accessibility,
+  ShieldQuestionMark,
   type LucideIcon,
 } from "lucide-react";
 
@@ -110,7 +111,7 @@ export const stages: Stage[] = [
         ["Configuration", "Variables", "Endpoints", "Dependencies"],
       ],
       ["Devices & Browsers", MonitorSmartphone],
-      ["Tools & Integrations", Plug],
+      ["Project Tools", Plug],
       ["Readiness", ListChecks],
     ],
   },
@@ -118,6 +119,7 @@ export const stages: Stage[] = [
     name: "Execution",
     icon: Play,
     menus: [
+      ["Test Runs", ClipboardList],
       ["Manual Testing", MousePointer2],
       ["Project Scripts", Terminal],
       ["UI Automation", PanelsTopLeft, ["Playwright", "Cypress", "Selenium"]],
@@ -150,5 +152,19 @@ export const stages: Stage[] = [
 export const settings: Menu = [
   "Project Settings",
   Settings,
-  ["Repositories", "Integrations", "MCP", "Workflow"],
+  ["Repositories", "CI Workflows", "MCP", "Workflow", "My Access"],
 ];
+export const toolsIntegrations: Menu = ["Tools & Integrations", Plug];
+
+export const assurancePages = [
+  "Assurance Overview",
+  "Assurance Editor",
+  "Assurance Evidence Links",
+  "Assurance Gaps",
+  "Assurance Review",
+  "Assurance Templates",
+  "Assurance Snapshots",
+] as const;
+export const assuranceMenu: Menu = ["Assurance Case", ShieldQuestionMark, [...assurancePages]];
+export const navigationLabel = (page: string) =>
+  assurancePages.some(entry => entry === page) ? page.slice("Assurance ".length) : page;

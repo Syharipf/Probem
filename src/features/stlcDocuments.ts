@@ -1,6 +1,7 @@
 import { numberedSteps } from "./repository/steps";
 import type { Workspace } from "../workspace";
 import { schemas } from "./repository/catalog";
+import { attemptMatchesBuild, evaluatePlanningCriteria } from "./planning/criteria";
 
 type Side = "inputs" | "outputs";
 type Row = Record<string, string | number | boolean | undefined>;
@@ -37,7 +38,7 @@ const environment = [
   "Endpoints",
   "Dependencies",
   "Devices & browsers",
-  "Tools & integrations",
+  "Project Tools",
   "Readiness",
 ];
 const execution = ["Attempts & evidence", "Defects", "Execution metrics"];
@@ -136,20 +137,36 @@ export function stageDocument(
       Status: r.status,
       Start: r.start,
       Due: r.due,
+      "Original start": r.originalStart,
+      "Original due": r.originalDue,
+      "Schedule change": text(r.shiftReason),
       Hours: r.hours,
       Capacity: r.capacity,
+      "Allocation week": r.week,
+      "Weekly capacity": r.weeklyCapacity,
+      "Actual hours": r.actualHours,
+      "Retest reserve": r.retestHours,
+      "Regression reserve": r.regressionHours,
+      "Planned effort": r.effortHours,
       Level: text(r.level),
+      "Document version": r.documentVersion,
+      "Accepted at": r.acceptedAt,
+      "Revision notes": text(r.revisionNotes),
       Tools: text(r.tools),
       Basis: text(r.basis),
       Coverage: text(r.coverage),
+      "Target cases": r.targetCount,
       Decision: r.decision,
       Measure: text(r.measure),
+      Metric: r.metric,
+      Threshold: r.threshold,
       Phase: r.phase,
       Risk: r.risk?.replace(
         /^(\d+):(\d+)$/,
         (_, a, b) => req(a) + " / " + id("R", b),
       ),
       Notes: text(r.notes),
+      "Blocker reason": text(r.blockedReason),
       Evidence: text(r.evidence),
     }));
   const metrics = s.metrics;
@@ -242,8 +259,8 @@ export function stageDocument(
         Title: text(r.title),
         Cases: linked.get(r.id)?.join(", ") ?? "Unmapped",
       })),
-    "Scope & objectives": () =>
-      scope?.objectives || s.plan || s.build
+    "Scope & objectives": () => [
+      ...(scope?.objectives || s.plan || s.build
         ? [
             {
               Record: "Test plan",
@@ -256,7 +273,26 @@ export function stageDocument(
               Requirements: scope?.requirements.map(req).join(", "),
             },
           ]
-        : [],
+        : []),
+      ...(scope?.objectiveMeasures ?? []).map((row) => ({
+        Record: "Measurable objective",
+        Objective: text(row.objective),
+        Measure: text(row.measure),
+        "Exit criterion": text(p.criteria?.find((criterion) => criterion.phase === "Exit" &&
+          (criterion.id === row.exitCriterion || "title:" + criterion.title === row.exitCriterion))?.title ?? row.exitCriterion),
+      })),
+      ...(scope?.exclusions ?? []).map((row) => ({
+        Record: "Exclusion",
+        Item: text(row.item),
+        Reason: text(row.reason),
+      })),
+      ...(scope?.assumptionReviews ?? []).map((row) => ({
+        Record: "Assumption",
+        Assumption: text(row.assumption),
+        Status: row.status,
+        Evidence: text(row.evidence),
+      })),
+    ],
     "Resources & estimation": () => planRows(p.resources),
     "Schedule & milestones": () => planRows(p.schedule),
     Deliverables: () => planRows(p.deliverables),
@@ -273,14 +309,34 @@ export function stageDocument(
         })),
     ],
     "Risk mitigation": () => planRows(p.mitigation),
-    "Entry & exit criteria": () => planRows(p.criteria),
+    "Entry & exit criteria": () => evaluatePlanningCriteria(s, new Date(generatedAt)).map((c) => ({
+      Item: c.index + 1,
+      Title: text(c.row.title),
+      Phase: c.row.phase,
+      Owner: text(c.row.owner),
+      Status: c.status,
+      "Recorded status": c.row.status,
+      "Verification rule": text(c.row.notes),
+      Metric: c.row.metric,
+      Operator: c.row.operator,
+      Threshold: c.row.threshold,
+      Actual: c.actual === undefined ? undefined : Number(c.actual.toFixed(3)),
+      Evidence: text(c.row.evidence),
+      "Waiver reason": text(c.row.waiverReason),
+      "Waiver approver": text(c.row.waiverBy),
+      "Waiver expires": c.row.waiverUntil,
+      "Invalid waiver": c.invalidWaiver || undefined,
+    })),
     "Test cases": () =>
       s.cases.map((c) => ({
         ...trace(c.id),
         Title: text(c.title),
-        Gate: c.gate,
-        Preconditions: text(steps.get(String(c.id))?.value),
-        Steps: text(numberedSteps(steps.get(String(c.id))?.notes ?? "")),
+        "Release role": releaseRole(c),
+        "Test type": isPerformance(c) ? "Performance" : "Functional",
+        Version: c.version ?? 1,
+        Review: c.review ?? "Ready",
+        Preconditions: text(c.preconditions ?? steps.get(String(c.id))?.value),
+        Steps: text(numberedSteps(c.steps ?? steps.get(String(c.id))?.notes ?? "")),
         Expected: text(c.expected),
       })),
     Readiness: () => [
@@ -299,6 +355,8 @@ export function stageDocument(
         Source: a.source,
         Category: a.category,
         Status: a.status,
+        Build: text(a.build) || "Unknown",
+        "Target build result": attemptMatchesBuild(a, s.build),
         At: a.at,
         RetryOf: a.retryOf ? id("A", a.retryOf) : undefined,
         Evidence: a.k6 ? undefined : text(a.evidence),
@@ -333,11 +391,15 @@ export function stageDocument(
       },
     ],
     "Quality gates": () =>
-      s.cases.map((c) => ({
-        ...trace(c.id),
-        Gate: c.gate,
-        Latest: latest.get(c.id)?.status ?? "Not run",
-      })),
+      s.cases.map((c) => {
+        const attempt = latest.get(c.id);
+        return {
+          ...trace(c.id), Gate: c.gate,
+          Latest: c.needsRetest ? "Needs retest" :
+            attempt && !attemptMatchesBuild(attempt, s.build) ? attempt.build ? "Other build" : "Unknown build" :
+            attempt?.status ?? "Not run",
+        };
+      }),
     "Latency waivers": () =>
       s.waivers.map((a) => ({
         Attempt: id("A", a.attempt),
@@ -361,7 +423,7 @@ export function stageDocument(
   for (const [name, schema] of Object.entries(schemas)) {
     if (schema.section === "caseDetails") continue;
     const key = name.charAt(0) + name.slice(1).toLowerCase();
-    sections[key] = () =>
+    const rows = () =>
       (catalog[schema.section] ?? []).map((r) => {
         const base: Row = {
           Record: r.id,
@@ -379,6 +441,8 @@ export function stageDocument(
           Value: schema.section === "endpoints" ? undefined : text(r.value),
         };
       });
+    sections[key] = rows;
+    sections[name] = rows;
   }
   const records = names.map((name) => ({
     name,
@@ -409,8 +473,9 @@ export function stageChecks(w: Workspace, stage: string, side: Side) {
   const s = w.state;
   const requirements = s.requirements.filter((r) => !r.archived);
   const executed = new Set(
-    s.attempts
-      .filter((a) => ["pass", "fail"].includes(a.status))
+    [...new Map(s.attempts.map(a => [a.case, a])).values()]
+      .filter((a) => ["pass", "fail"].includes(a.status) && attemptMatchesBuild(a, s.build)
+        && !s.cases.find(c => c.id === a.case)?.needsRetest)
       .map((a) => a.case),
   );
   const checks: Row[] = [];
@@ -522,3 +587,4 @@ export function stageChecks(w: Workspace, stage: string, side: Side) {
   }
   return checks;
 }
+import { isPerformance, releaseRole } from "./caseTypes";

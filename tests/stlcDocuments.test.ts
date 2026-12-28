@@ -46,6 +46,7 @@ function fixture() {
     ],
     endpoints: [{ id: "url", title: "private url", value: "secret" }],
     caseDetails: [{ id: "2", notes: "private steps" }],
+    tools: [{ id: "tool", title: "private tool", value: "tool token value", notes: "private tool setup", status: "Configured", environment: "staging", owner: "private owner" }],
   };
   w.state.attempts = [
     {
@@ -106,6 +107,29 @@ test("Execution output links evidence to case and requirement without leaking te
     "private steps",
   );
   expect(() => documentSections("__proto__", "inputs")).toThrow();
+});
+
+test("Environment maps current Project Tools rows and redacts their free text", () => {
+  const w = fixture();
+  const redacted = stageDocument(w, "Demo", "Environment", "outputs", true);
+  const tools = redacted.sections.find((section) => section.name === "Project Tools");
+  expect(tools?.rows).toHaveLength(1);
+  expect(tools?.rows[0]).toMatchObject({
+    Title: "[redacted]",
+    Notes: "[redacted]",
+    Value: "[redacted]",
+    Status: "Configured",
+    Environment: "staging",
+  });
+  expect(JSON.stringify(tools)).not.toMatch(/private|secret/);
+
+  const full = stageDocument(w, "Demo", "Environment", "outputs", false);
+  const fullTools = full.sections.find((section) => section.name === "Project Tools");
+  expect(fullTools?.rows[0]).toMatchObject({
+    Title: "private tool",
+    Notes: "private tool setup",
+    Value: "tool token value",
+  });
 });
 
 test("Planning reads current Analysis records without an intermediate file", () => {

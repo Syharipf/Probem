@@ -1,0 +1,84 @@
+.toastViewport {
+  position: fixed;
+  z-index: 1000;
+  right: 18px;
+  bottom: 18px;
+  display: grid;
+  width: min(360px, calc(100vw - 36px));
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px 11px 14px;
+  border: 1px solid #41434a;
+  border-radius: 9px;
+  background: #242529;
+  box-shadow: 0 10px 30px #0007;
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.toast[data-kind="error"] {
+  border-color: #825057;
+  color: #ffd9dc;
+}
+.toastDismiss {
+  width: 24px;
+  min-height: 24px;
+  margin: -3px -4px 0 0;
+}
+.toast[data-state="in"] {
+  animation: toast-in 180ms var(--ease) both;
+}
+.toast[data-state="out"] {
+  animation: toast-out 150ms ease-in both;
+  pointer-events: none;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(5px) scale(0.985);
+  }
+}
+@keyframes toast-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes toast-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (max-width: 540px) {
+  .toastViewport {
+    right: 10px;
+    bottom: 10px;
+    width: calc(100vw - 20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast[data-state="in"] {
+    animation: toast-fade-in 100ms ease-out both;
+  }
+  .toast[data-state="out"] {
+    animation: toast-fade-out 100ms ease-out both;
+  }
+}

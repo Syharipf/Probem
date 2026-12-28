@@ -149,8 +149,11 @@ pub(crate) fn workspace_directory(root: &Path, id: &str) -> Result<std::path::Pa
         .map_err(sql)?;
     let dir = path.join(".probem");
     if let Some(expected) = &binding {
+        if matches!(dir.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            return Err("Project folder .probem is missing.".into());
+        }
         if crate::portable::portable_id(&dir).as_ref().ok() != Some(expected) {
-            return Err("The project's .probem folder is missing or has changed. Restore it before reopening.".into());
+            return Err("The existing .probem folder has changed. Preserve it and restore the original folder before reopening.".into());
         }
     }
     let dir = crate::portable::prepare(path, &legacy, id)?;
@@ -270,13 +273,184 @@ fn open_tab(db: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
+const RECOVERY_DENIED: &str =
+    "Sign in as the QA lead or installation owner to recover this team project.";
+
+/// The legacy catalog directory is the only credential source available while
+/// the project's `.probem` folder is missing.
+fn legacy_workspace(root: &Path, id: &str) -> Result<Option<Connection>> {
+    let path = root.join(id).join("workspace.sqlite");
+    if !path
+        .try_exists()
+        .map_err(|_| "Cannot inspect the project credentials.")?
+    {
+        return Ok(None);
+    }
+    Connection::open_with_flags(path, OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW)
+        .map(Some)
+        .map_err(|_| "Cannot inspect the project credentials.".into())
+}
+
+/// A workspace with any account row is a team workspace. Older backups carry
+/// the same table, so a revoked backup is still recognized as team data.
+fn team_database(db: &Connection) -> Result<bool> {
+    let table: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='users')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    if !table {
+        return Ok(false);
+    }
+    db.query_row("SELECT EXISTS(SELECT 1 FROM users)", [], |r| r.get(0))
+        .map_err(sql)
+}
+
+fn backup_database(folder: &Path) -> Result<Option<Connection>> {
+    let dir = if folder.ends_with(".probem") {
+        folder.to_path_buf()
+    } else {
+        folder.join(".probem")
+    };
+    let path = dir.join("workspace.sqlite");
+    if !path
+        .try_exists()
+        .map_err(|_| "Cannot inspect the backup.")?
+    {
+        return Ok(None);
+    }
+    Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map(Some)
+    .map_err(|_| "Cannot inspect the backup.".into())
+}
+
+/// Team status must survive a missing `.probem` folder: trust the local
+/// credential copy, then the backup being restored. A central account store
+/// supplies `team` through `update_authorized` when neither exists.
+fn recovery_team(root: &Path, id: &str, op: &str, folder: Option<&Path>) -> Result<bool> {
+    if let Some(db) = legacy_workspace(root, id)? {
+        if team_database(&db)? {
+            return Ok(true);
+        }
+    }
+    if op == "restore_backup" {
+        if let Some(source) = folder {
+            if let Some(db) = backup_database(source)? {
+                if team_database(&db)? {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn authorize_recovery(
+    root: &Path,
+    id: &str,
+    op: &str,
+    folder: Option<&Path>,
+    role: Option<&str>,
+    team: bool,
+) -> Result<()> {
+    if !team && !recovery_team(root, id, op, folder)? {
+        return Ok(());
+    }
+    if matches!(role, Some("lead" | "owner")) {
+        return Ok(());
+    }
+    Err(RECOVERY_DENIED.into())
+}
+
+fn recovery_identity(
+    root: &Path,
+    project: &str,
+    session: Option<&str>,
+) -> Result<(Option<String>, bool)> {
+    let catalog = catalog(root)?;
+    check(&catalog, project)?;
+    catalog.execute_batch("CREATE TABLE IF NOT EXISTS portable_links (project TEXT PRIMARY KEY, identity TEXT NOT NULL)").map_err(sql)?;
+    let identity: Option<String> = catalog.query_row(
+        "SELECT identity FROM portable_links WHERE project=?", [project], |row| row.get(0)
+    ).optional().map_err(sql)?;
+    let identity = identity.as_deref().unwrap_or(project);
+    let db = crate::accounts::open(root)?;
+    let team = crate::accounts::owner_exists(&db)? || crate::accounts::project_team(&db, identity)?;
+    let role = session.and_then(|token| crate::workspace::recovery_role(&db, identity, token).ok());
+    Ok((role, team))
+}
+
+#[cfg(test)]
 fn update(root: &Path, op: &str, id: &str, name: &str, folder: Option<&Path>) -> Result<Value> {
+    update_authorized(root, op, id, name, folder, None, false)
+}
+
+/// Catalog actions with an already-resolved recovery role.
+///
+/// `role` is `None` when no session exists and otherwise one of `personal`,
+/// `lead`, `owner` or another project role. `team` is the authoritative
+/// installation membership fact. The central account layer must pass `true`
+/// for team projects and the resolved role; this function never downgrades a
+/// team project to `personal` when the context is missing.
+pub(crate) fn update_authorized(
+    root: &Path,
+    op: &str,
+    id: &str,
+    name: &str,
+    folder: Option<&Path>,
+    role: Option<&str>,
+    team: bool,
+) -> Result<Value> {
     let mut db = catalog(root)?;
+    let recovery = matches!(op, "restore_backup" | "fresh_workspace");
+    if recovery { crate::accounts::attach(&db, root)?; }
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
     match op {
         "list" => {}
+        "restore_backup" | "fresh_workspace" => {
+            if op == "restore_backup" && folder.is_none() {
+                return Ok(Value::Null);
+            }
+            let (path, expected): (String, String) = tx.query_row(
+                "SELECT folder,identity FROM projects JOIN portable_links ON project=id WHERE id=? AND opened=1 AND folder IS NOT NULL",
+                [id], |r| Ok((r.get(0)?, r.get(1)?)),
+            ).map_err(|_| "Reopen the project folder first.")?;
+            let path = Path::new(&path);
+            if !path.is_absolute()
+                || path.canonicalize().as_deref().ok() != Some(path)
+                || path.starts_with(root)
+                || path.ends_with(".probem")
+                || !valid_id(&expected)
+                || !valid_id(id)
+                || (op == "fresh_workspace" && (folder.is_some() || name != "CREATE"))
+            {
+                return Err("Check the original folder and confirm recovery.".into());
+            }
+            authorize_recovery(root, id, op, folder, role, team)?;
+            let identity = crate::portable::recover(path, &expected, folder)?;
+            if identity != expected && team {
+                crate::accounts::ensure_project(&tx, &identity, true)?;
+                tx.execute(
+                    "INSERT INTO acct.memberships(account_id,project,role,temp_role,temp_until,created,updated)
+                     SELECT account_id,?1,role,NULL,NULL,created,unixepoch() FROM acct.memberships WHERE project=?2",
+                    params![identity, expected],
+                ).map_err(sql)?;
+            }
+            crate::accounts::audit(&tx, Some(&identity), None, role, op, "desktop", true, "", "")?;
+            tx.execute(
+                "UPDATE portable_links SET identity=? WHERE project=?",
+                params![identity, id],
+            )
+            .map_err(sql)?;
+            return tx.commit().map(|_| json!(true)).map_err(sql);
+        }
         "create" => open_tab(&tx, &register(&tx, &name_for(&tx, name, "")?, None)?)?,
         "folder" => {
             if let Some(path) = folder {
@@ -334,13 +508,18 @@ pub async fn projects(
     op: String,
     id: String,
     name: String,
+    session: Option<String>,
 ) -> Result<Value> {
     let root = app
         .path()
         .app_data_dir()
         .map_err(|_| "Storage unavailable")?;
-    let folder = if op == "folder" {
-        let picker = app.dialog().file().set_title("Open project folder");
+    let folder = if matches!(op.as_str(), "folder" | "restore_backup") {
+        let picker = app.dialog().file().set_title(if op == "restore_backup" {
+            "Select the backup folder containing .probem"
+        } else {
+            "Open project folder"
+        });
         tauri::async_runtime::spawn_blocking(move || picker.blocking_pick_folder())
             .await
             .map_err(|_| "Cannot open folder picker.")?
@@ -349,7 +528,20 @@ pub async fn projects(
     } else {
         None
     };
-    update(&root, &op, &id, &name, folder.as_deref())
+    let (role, team) = if matches!(op.as_str(), "restore_backup" | "fresh_workspace") {
+        recovery_identity(&root, &id, session.as_deref())?
+    } else {
+        (None, false)
+    };
+    update_authorized(
+        &root,
+        &op,
+        &id,
+        &name,
+        folder.as_deref(),
+        role.as_deref(),
+        team,
+    )
 }
 
 #[cfg(test)]
@@ -513,6 +705,33 @@ mod tests {
         std::fs::rename(folder.join(".probem"), folder.join("saved")).unwrap();
         assert!(open(root.path(), id).is_err());
         assert!(!folder.join(".probem").exists());
+        let recover = |op, name, source: Option<&Path>| update(root.path(), op, id, name, source);
+        assert!(recover("fresh_workspace", "", None).is_err());
+        assert_eq!(recover("restore_backup", "", None).unwrap(), Value::Null);
+        let other = tempdir().unwrap();
+        crate::portable::prepare(other.path(), &root.path().join("unused"), "P2").unwrap();
+        assert!(recover("restore_backup", "", Some(other.path())).is_err());
+        let backup = tempdir().unwrap();
+        let original = backup.path().join(".probem");
+        std::fs::rename(folder.join("saved"), &original).unwrap();
+        let identity = crate::portable::portable_id(&original).unwrap();
+        assert_eq!(
+            recover("restore_backup", "", Some(backup.path())).unwrap(),
+            true
+        );
+        assert_eq!(
+            crate::portable::portable_id(&folder.join(".probem")).unwrap(),
+            identity
+        );
+        assert!(recover("fresh_workspace", "CREATE", None).is_err());
+        std::fs::rename(folder.join(".probem"), folder.join("restored")).unwrap();
+        recover("fresh_workspace", "CREATE", None).unwrap();
+        assert_ne!(
+            crate::portable::portable_id(&folder.join(".probem")).unwrap(),
+            identity
+        );
+        open(root.path(), id).unwrap();
+        assert!(original.join("workspace.sqlite").exists());
     }
 
     #[test]
@@ -561,10 +780,185 @@ mod tests {
         let state = run("read", json!({}));
         assert_eq!(state["state"]["requirements"][0]["title"], "Checkout");
         let version = &state["state"]["version"];
-        run("export", json!({"version":version,"id":1,"kind":"plan"}));
+        let output = run("export", json!({"version":version,"id":1,"kind":"plan"}));
         let dir = folder.path().join(".probem");
-        assert_eq!(std::fs::read_dir(dir.join("reports")).unwrap().count(), 1);
+        let html = std::path::Path::new(output.as_str().unwrap());
+        assert_eq!(html.parent(), Some(dir.join("reports").as_path()));
+        assert!(html.is_file());
+        assert!(html.with_extension("html.sha256").is_file());
         run("backup", json!({"version":version}));
         assert_eq!(std::fs::read_dir(dir.join("backups")).unwrap().count(), 1);
+    }
+
+    fn team_fixture() -> (tempfile::TempDir, tempfile::TempDir, String) {
+        let root = tempdir().unwrap();
+        let outside = tempdir().unwrap();
+        let folder = outside.path().join("Team");
+        std::fs::create_dir(&folder).unwrap();
+        let listed = update(root.path(), "folder", "", "", Some(&folder)).unwrap();
+        let id = listed["active"].as_str().unwrap().to_owned();
+        let mut db = open(root.path(), &id).unwrap();
+        login(
+            &mut db,
+            &id,
+            &json!({"role":"lead","password":"tester-fixture","lead":"lead-fixture"}),
+            true,
+        )
+        .unwrap();
+        db.execute(
+            "INSERT OR REPLACE INTO live(id,body) VALUES(1,?)",
+            [json!({"version":1,"requirements":[{"title":"Saved"}]}).to_string()],
+        )
+        .unwrap();
+        db.execute_batch(
+            "CREATE TABLE mcp_grants(account TEXT PRIMARY KEY, credential TEXT NOT NULL,
+                fingerprint TEXT UNIQUE NOT NULL, writable INTEGER NOT NULL, expires INTEGER NOT NULL);
+             INSERT INTO mcp_grants VALUES('lead','old','old',1,0);
+             CREATE TABLE guest_members(id TEXT PRIMARY KEY, role TEXT NOT NULL, credential TEXT UNIQUE NOT NULL,
+                expires INTEGER NOT NULL, name TEXT NOT NULL);
+             INSERT INTO guest_members VALUES('g1','tester','old',0,'Guest');
+             CREATE TABLE guest_invites(id TEXT PRIMARY KEY, role TEXT NOT NULL, credential TEXT UNIQUE NOT NULL,
+                expires INTEGER NOT NULL);
+             INSERT INTO guest_invites VALUES('i1','tester','old',0);
+             CREATE TABLE guest_passkeys(member TEXT PRIMARY KEY, key_id BLOB UNIQUE NOT NULL,
+                scope TEXT NOT NULL, body TEXT NOT NULL);
+             INSERT INTO guest_passkeys VALUES('g1','key','scope','{}');",
+        )
+        .unwrap();
+        let legacy = root.path().join(&id);
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::copy(
+            folder.join(".probem/workspace.sqlite"),
+            legacy.join("workspace.sqlite"),
+        )
+        .unwrap();
+        (root, outside, id)
+    }
+
+    #[test]
+    fn team_recovery_requires_a_lead_and_does_not_revive_backup_access() {
+        let (root, outside, id) = team_fixture();
+        let folder = outside.path().join("Team");
+        let dir = folder.join(".probem");
+        let saved = crate::portable::backup(&dir, &id).unwrap();
+        let backup = tempdir().unwrap();
+        std::fs::rename(saved, backup.path().join(".probem")).unwrap();
+        std::fs::rename(&dir, folder.join("saved")).unwrap();
+
+        let tester = recovery_identity(root.path(), &id, Some("bad-token")).unwrap().0;
+        assert!(tester.is_none());
+        let mut db = Connection::open(root.path().join(&id).join("workspace.sqlite")).unwrap();
+        crate::accounts::attach(&db, root.path()).unwrap();
+        let tester = login(
+            &mut db,
+            &id,
+            &json!({"role":"tester","password":"tester-fixture"}),
+            false,
+        )
+        .unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let lead = login(
+            &mut db,
+            &id,
+            &json!({"role":"lead","password":"lead-fixture"}),
+            false,
+        )
+        .unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            recovery_identity(root.path(), &id, Some(tester.as_str()))
+                .unwrap().0
+                .as_deref(),
+            Some("tester")
+        );
+        assert_eq!(
+            recovery_identity(root.path(), &id, Some(lead.as_str()))
+                .unwrap().0
+                .as_deref(),
+            Some("lead")
+        );
+
+        let restore = |role: Option<&str>| {
+            update_authorized(
+                root.path(),
+                "restore_backup",
+                &id,
+                "",
+                Some(backup.path()),
+                role,
+                true,
+            )
+        };
+        assert!(restore(None).is_err());
+        assert!(restore(Some("personal")).is_err());
+        assert!(restore(Some(tester.as_str())).is_err());
+        let authorized = recovery_identity(root.path(), &id, Some(&lead)).unwrap();
+        assert_eq!(restore(authorized.0.as_deref()).unwrap(), json!(true));
+
+        let restored = Connection::open(dir.join("workspace.sqlite")).unwrap();
+        for table in [
+            "users",
+            "mcp_grants",
+            "guest_members",
+            "guest_invites",
+            "guest_passkeys",
+        ] {
+            let exists: bool = restored
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
+                    [table],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert!(!exists, "{table} survived the restore");
+        }
+        let body: String = restored
+            .query_row("SELECT body FROM live WHERE id=1", [], |r| r.get(0))
+            .unwrap();
+        assert!(body.contains("Saved"));
+        assert_eq!(crate::portable::portable_id(&dir).unwrap(), id);
+        assert!(folder.join("saved/workspace.sqlite").is_file());
+    }
+
+    #[test]
+    fn fresh_recovery_keeps_team_projects_behind_a_lead() {
+        let (root, outside, id) = team_fixture();
+        let folder = outside.path().join("Team");
+        std::fs::rename(folder.join(".probem"), folder.join("saved")).unwrap();
+        let fresh = |role: Option<&str>| {
+            update_authorized(
+                root.path(),
+                "fresh_workspace",
+                &id,
+                "CREATE",
+                None,
+                role,
+                true,
+            )
+        };
+        assert!(fresh(None).is_err());
+        let mut db = Connection::open(root.path().join(&id).join("workspace.sqlite")).unwrap();
+        crate::accounts::attach(&db, root.path()).unwrap();
+        let lead = login(
+            &mut db,
+            &id,
+            &json!({"role":"lead","password":"lead-fixture"}),
+            false,
+        )
+        .unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let authorized = recovery_identity(root.path(), &id, Some(&lead)).unwrap();
+        assert_eq!(fresh(authorized.0.as_deref()).unwrap(), json!(true));
+        assert!(folder.join(".probem/workspace.sqlite").is_file());
+        assert_ne!(
+            crate::portable::portable_id(&folder.join(".probem")).unwrap(),
+            id
+        );
     }
 }

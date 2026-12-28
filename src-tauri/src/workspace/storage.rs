@@ -27,6 +27,19 @@ pub(crate) fn data_dir(db: &Connection) -> Result<&Path> {
         .ok_or_else(|| "Cannot resolve workspace directory".into())
 }
 
+pub(crate) fn project_identity(db: &Connection) -> Result<String> {
+    let directory = data_dir(db)?;
+    if directory.file_name() == Some(".probem".as_ref()) {
+        return crate::portable::portable_id(directory);
+    }
+    directory
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| "Cannot resolve project identity".into())
+}
+
 pub(super) fn read(db: &Connection) -> Result<String> {
     db.query_row("SELECT body FROM draft WHERE id = 1", [], |row| row.get(0))
         .optional()
@@ -51,6 +64,7 @@ pub(super) fn sql(_: rusqlite::Error) -> String {
 }
 pub(crate) fn open(root: &Path, project: &str) -> Result<Connection> {
     let db = database(root, project)?;
+    crate::accounts::attach(&db, root)?;
     db.busy_timeout(std::time::Duration::from_secs(10))
         .map_err(sql)?;
     db.execute_batch(
@@ -110,6 +124,13 @@ pub(super) fn overview(db: &Connection, state: &Value) -> Result<Value> {
     )
 }
 pub(super) fn save_state(db: &Connection, state: &mut Value, id: i64) -> Result<()> {
+    if let Some(rows) = state.get_mut("planning").and_then(|p|p.get_mut("deliverables")).and_then(Value::as_array_mut) {
+        for row in rows {
+            if row["acceptedVersion"] == "pending" {
+                row["acceptedVersion"] = json!(id.to_string());
+            }
+        }
+    }
     state["version"] = json!(id);
     let body = state.to_string();
     if body.len() > 24 * 1024 * 1024 {

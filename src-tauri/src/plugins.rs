@@ -71,6 +71,24 @@ fn title(v: &Value) -> Result<String, String> {
     segment(v["title"].as_str().ok_or(INVALID)?)
 }
 
+fn explicit_playwright_key(spec: &Value) -> Result<Option<String>, String> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let name = spec["title"].as_str().ok_or(INVALID)?;
+    let Some((label, marker)) = name.rsplit_once(" [probem-key=") else {
+        return Ok(None);
+    };
+    if label.trim().is_empty() {
+        return Err(INVALID.into());
+    }
+    let marker = marker.strip_suffix(']').filter(|v| !v.is_empty() && v.len() <= 683)
+        .ok_or("Invalid Probem mapping marker in Playwright test title.")?;
+    let key = URL_SAFE_NO_PAD.decode(marker).ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .filter(|key| !key.is_empty() && key.len() <= 512 && key.trim() == key && !key.chars().any(char::is_control))
+        .ok_or("Invalid Probem mapping marker in Playwright test title.")?;
+    Ok(Some(key))
+}
+
 fn playwright(raw: &str) -> Result<Vec<Item>, String> {
     let report: Value = serde_json::from_str(raw).map_err(|_| INVALID)?;
     if report
@@ -94,7 +112,7 @@ fn playwright(raw: &str) -> Result<Vec<Item>, String> {
             continue;
         }
         for spec in array(parent, "specs")? {
-            let name = title(spec)?;
+            let mapped = explicit_playwright_key(spec)?;
             let tests = array(spec, "tests")?;
             if tests.is_empty() {
                 return Err(INVALID.into());
@@ -105,7 +123,10 @@ fn playwright(raw: &str) -> Result<Vec<Item>, String> {
                     .filter(|s| !s.is_empty())
                     .or_else(|| test["projectId"].as_str().filter(|s| !s.is_empty()))
                     .unwrap_or("default");
-                let key = format!("{}{path}/{name}", segment(project)?);
+                let key = match &mapped {
+                    Some(key) => key.clone(),
+                    None => format!("{}{path}/{}", segment(project)?, title(spec)?),
+                };
                 let results = array(test, "results")?;
                 if results.is_empty() || key.len() > 512 {
                     return Err(INVALID.into());
@@ -134,6 +155,7 @@ fn playwright(raw: &str) -> Result<Vec<Item>, String> {
                         evidence: format!("Playwright JSON · attempt {} · {source}", retry + 1),
                         samples: vec![],
                         k6: None,
+                        duration_ms: result["duration"].as_u64(),
                     });
                 }
             }
@@ -188,6 +210,7 @@ fn junit(root: Node, format: &str) -> Result<Vec<Item>, String> {
             evidence: format!("{engine} JUnit · historyComplete=false · retryCount=null"),
             samples: vec![],
             k6: None,
+            duration_ms: None,
         });
     }
     if root
@@ -252,7 +275,7 @@ impl Batch {
             let p95=(n>=5).then(||sorted[(n*95).div_ceil(100)-1]);
             let status=if g.failed>0 || p95.is_some_and(|v|v>300){"fail"}else if !complete||p95.is_none(){"unknown"}else{"pass"};
             let latency=p95.map_or_else(||"unknown (<5)".into(),|v|format!("{v} ms"));
-            Item{k6:None,key,status:status.into(),samples:g.samples,evidence:format!("JMeter · n={n} · failed={} · p95={latency} · complete={complete} · UTC ms [{},{})",g.failed,g.first,g.last+1)}
+            Item{k6:None,duration_ms:None,key,status:status.into(),samples:g.samples,evidence:format!("JMeter · n={n} · failed={} · p95={latency} · complete={complete} · UTC ms [{},{})",g.failed,g.first,g.last+1)}
         }).collect()
     }
 }

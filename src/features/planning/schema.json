@@ -30,6 +30,42 @@
         "hint": "Method, assumptions, tools, cost and contingency",
         "kind": "notes",
         "optional": true
+      },
+      {
+        "key": "week",
+        "label": "Allocation week (Monday)",
+        "optional": true,
+        "kind": "date"
+      },
+      {
+        "key": "weeklyCapacity",
+        "label": "Weekly capacity (hours)",
+        "optional": true,
+        "kind": "hours"
+      },
+      {
+        "key": "actualHours",
+        "label": "Actual hours used",
+        "optional": true,
+        "kind": "nonnegative"
+      },
+      {
+        "key": "caseCount",
+        "label": "Number of test cases",
+        "optional": true,
+        "kind": "nonnegative"
+      },
+      {
+        "key": "retestHours",
+        "label": "Retest reserve (hours)",
+        "optional": true,
+        "kind": "nonnegative"
+      },
+      {
+        "key": "regressionHours",
+        "label": "Regression reserve (hours)",
+        "optional": true,
+        "kind": "nonnegative"
       }
     ]
   },
@@ -74,6 +110,24 @@
         "hint": "Prerequisites, handoffs and definition of done",
         "kind": "notes",
         "optional": true
+      },
+      {
+        "key": "dependencyIds",
+        "label": "Dependent on",
+        "optional": true,
+        "kind": "dependencies"
+      },
+      {
+        "key": "effortHours",
+        "label": "Planned effort (hours)",
+        "optional": true,
+        "kind": "hours"
+      },
+      {
+        "key": "shiftReason",
+        "label": "Reason for date change",
+        "optional": true,
+        "kind": "notes"
       }
     ]
   },
@@ -104,7 +158,8 @@
         "options": [
           "Planned",
           "In review",
-          "Accepted"
+          "Accepted",
+          "Rejected"
         ]
       },
       {
@@ -123,6 +178,37 @@
             "Accepted"
           ]
         }
+      },
+      {
+        "key": "reportStage",
+        "label": "Draft report stage",
+        "optional": true,
+        "options": [
+          "Analysis",
+          "Planning",
+          "Development",
+          "Environment",
+          "Execution",
+          "Closure"
+        ]
+      },
+      {
+        "key": "revisionNotes",
+        "label": "Revision / rejection notes",
+        "optional": true,
+        "kind": "notes",
+        "requiredWhen": {
+          "key": "status",
+          "values": [
+            "Rejected"
+          ]
+        }
+      },
+      {
+        "key": "documentVersion",
+        "label": "Document version",
+        "optional": true,
+        "maxBytes": 128
       }
     ]
   },
@@ -174,6 +260,24 @@
         "label": "Approach & data",
         "hint": "Objectives, test data, manual or automated checks and constraints",
         "kind": "notes"
+      },
+      {
+        "key": "caseIds",
+        "label": "Linked test cases",
+        "optional": true,
+        "kind": "cases"
+      },
+      {
+        "key": "requirementIds",
+        "label": "Linked requirements",
+        "optional": true,
+        "kind": "requirements"
+      },
+      {
+        "key": "environmentIds",
+        "label": "Environments",
+        "optional": true,
+        "kind": "environments"
       }
     ]
   },
@@ -213,6 +317,25 @@
         "key": "coverage",
         "label": "Coverage target",
         "hint": "All valid and invalid partitions"
+      },
+      {
+        "key": "techniqueRequirement",
+        "label": "Linked requirement",
+        "optional": true,
+        "maxBytes": 32
+      },
+      {
+        "key": "techniqueDesign",
+        "label": "Technique design",
+        "optional": true,
+        "maxBytes": 4096
+      },
+      {
+        "key": "targetCount",
+        "label": "Target test cases",
+        "optional": true,
+        "kind": "nonnegative",
+        "maxBytes": 8
       }
     ]
   },
@@ -262,6 +385,50 @@
             "Include"
           ]
         }
+      },
+      {
+        "key": "requirementIds",
+        "label": "Linked non-functional requirements",
+        "optional": true,
+        "kind": "requirements"
+      },
+      {
+        "key": "testTypeIds",
+        "label": "Linked test types",
+        "optional": true,
+        "kind": "types"
+      },
+      {
+        "key": "caseIds",
+        "label": "Linked test cases",
+        "optional": true,
+        "kind": "cases"
+      },
+      {
+        "key": "metric",
+        "label": "Automatic measurement",
+        "optional": true,
+        "options": [
+          "Manual",
+          "k6 p95 (ms)",
+          "k6 failure rate (%)",
+          "Lighthouse accessibility score (%)"
+        ]
+      },
+      {
+        "key": "operator",
+        "label": "Comparison",
+        "optional": true,
+        "options": [
+          "At least",
+          "At most"
+        ]
+      },
+      {
+        "key": "threshold",
+        "label": "Threshold",
+        "optional": true,
+        "kind": "nonnegative"
       }
     ]
   },
@@ -318,13 +485,25 @@
             "Done"
           ]
         }
+      },
+      {
+        "key": "blockedReason",
+        "label": "Blocker reason",
+        "optional": true,
+        "kind": "notes",
+        "requiredWhen": {
+          "key": "status",
+          "values": [
+            "Blocked"
+          ]
+        }
       }
     ]
   },
   "criteria": {
     "title": "Entry & Exit Criteria",
     "noun": "criterion",
-    "description": "Review readiness and completion against evidence. These checks do not automatically approve a release.",
+    "description": "Review entry, exit, suspend and resume conditions against current-build evidence.",
     "fields": [
       {
         "key": "title",
@@ -336,7 +515,9 @@
         "label": "Phase",
         "options": [
           "Entry",
-          "Exit"
+          "Exit",
+          "Suspend",
+          "Resume"
         ]
       },
       {
@@ -371,6 +552,51 @@
             "Waived"
           ]
         }
+      },
+      {
+        "key": "metric",
+        "label": "Measurement",
+        "optional": true,
+        "options": [
+          "Manual",
+          "Requirement coverage (%)",
+          "Executed cases (%)",
+          "Open critical defects",
+          "Build readiness"
+        ]
+      },
+      {
+        "key": "operator",
+        "label": "Comparison",
+        "optional": true,
+        "options": [
+          "At least",
+          "At most"
+        ]
+      },
+      {
+        "key": "threshold",
+        "label": "Threshold",
+        "optional": true,
+        "kind": "nonnegative"
+      },
+      {
+        "key": "waiverReason",
+        "label": "Waiver reason",
+        "optional": true,
+        "kind": "notes"
+      },
+      {
+        "key": "waiverBy",
+        "label": "Waiver approver",
+        "optional": true,
+        "maxBytes": 256
+      },
+      {
+        "key": "waiverUntil",
+        "label": "Waiver expiry",
+        "optional": true,
+        "kind": "date"
       }
     ]
   }

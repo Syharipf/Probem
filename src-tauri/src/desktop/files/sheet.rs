@@ -7,7 +7,8 @@ use std::{
     io::{Cursor, Read},
 };
 
-const COLUMNS: [&str; 12] = [
+const COLUMNS: [&str; 13] = [
+    "id",
     "title",
     "description",
     "kind",
@@ -135,8 +136,8 @@ fn xlsx_rows(bytes: &[u8]) -> Result<Vec<Vec<String>>> {
     Ok(rows)
 }
 
-pub fn import(bytes: &[u8], format: &str) -> Result<Value> {
-    let rows = match format {
+pub fn raw(bytes: &[u8], format: &str) -> Result<Vec<Vec<String>>> {
+    match format {
         "csv" => {
             let mut reader = csv::ReaderBuilder::new()
                 .has_headers(false)
@@ -149,12 +150,15 @@ pub fn import(bytes: &[u8], format: &str) -> Result<Value> {
                 }
                 rows.push(row.iter().map(str::to_owned).collect())
             }
-            rows
+            Ok(rows)
         }
-        "xlsx" => xlsx_rows(bytes)?,
-        _ => return Err("Choose CSV or XLSX.".into()),
-    };
-    let mut rows = rows.into_iter();
+        "xlsx" => xlsx_rows(bytes),
+        _ => Err("Choose CSV or XLSX.".into()),
+    }
+}
+
+pub fn import(bytes: &[u8], format: &str) -> Result<Value> {
+    let mut rows = raw(bytes, format)?.into_iter();
     let headers: Vec<_> = rows
         .next()
         .ok_or(BAD)?
@@ -185,7 +189,19 @@ pub fn import(bytes: &[u8], format: &str) -> Result<Value> {
                 return Err(LIMIT.into());
             }
             if !value.trim().is_empty() {
-                item[key] = if key == "tags" {
+                item[key] = if key == "id" {
+                    let raw = value.trim();
+                    let id = raw
+                        .strip_prefix("REQ-")
+                        .unwrap_or(raw)
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|id| (1..=9_007_199_254_740_991).contains(id))
+                        .ok_or(
+                            "Enter a valid requirement ID or leave it blank for a new record.",
+                        )?;
+                    json!(id)
+                } else if key == "tags" {
                     json!(serde_json::from_str::<Vec<String>>(value.trim())
                         .map_err(|_| "Tags must be a JSON array of strings.")?)
                 } else {
@@ -230,7 +246,11 @@ pub fn export(state: &Value, data: &Value, format: &str) -> Result<Vec<u8>> {
     for item in state["requirements"].as_array().ok_or(BAD)? {
         if ids.contains(&item["id"].as_u64().ok_or(BAD)?) {
             rows.push(COLUMNS.map(|name| {
-                if name == "tags" && item[name].as_array().is_some_and(|tags| !tags.is_empty()) {
+                if name == "id" {
+                    Cow::Owned(format!("REQ-{:03}", item[name].as_u64().unwrap()))
+                } else if name == "tags"
+                    && item[name].as_array().is_some_and(|tags| !tags.is_empty())
+                {
                     Cow::Owned(item[name].to_string())
                 } else {
                     Cow::Borrowed(item[name].as_str().unwrap_or_default())
@@ -275,6 +295,7 @@ mod tests {
         for format in ["csv", "xlsx"] {
             let bytes = export(&state, &json!({"ids":[1,2]}), format).unwrap();
             let imported = import(&bytes, format).unwrap();
+            assert_eq!(imported[0]["id"], 1);
             assert!(imported[0].get("dependencies").is_none());
             for key in [
                 "title",
@@ -295,6 +316,18 @@ mod tests {
         }
     }
     #[test]
+    fn raw_keeps_header() {
+        for format in ["csv", "xlsx"] {
+            let bytes = export(&json!({"requirements":[{"id":1,"title":"=1+1"}]}), &json!({"ids":[1]}), format).unwrap();
+            let rows = raw(&bytes, format).unwrap();
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0][0], "id");
+            assert_eq!(rows[1][1], if format == "csv" { "'=1+1" } else { "=1+1" });
+        }
+        assert!(raw(b"", "csv").unwrap().is_empty());
+        assert!(raw(b"invalid", "xlsx").is_err());
+    }
+    #[test]
     fn legacy_headers() {
         let rows=import(b"title,description,kind,priority,module,source,assignee,status\nBuy,,Functional,High,Cart,,Ayu,Draft", "csv").unwrap();
         assert_eq!(rows[0]["title"], "Buy");
@@ -304,6 +337,8 @@ mod tests {
     fn rejects_invalid() {
         for table in [
             "foo\nx",
+            "id,title\nREQ-bad,Sample",
+            "id,title\n0,Sample",
             "title,tags\nx,[42]",
             "title,sourceType,SOURCETYPE\nx,PRD,PRD",
             "title,title\nx,y",

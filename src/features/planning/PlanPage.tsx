@@ -1,9 +1,14 @@
+import { RecordEmpty } from "../Records";
 import { SideEditor } from "../SideEditor";
 import { useState, useId } from "react";
-import { Plus, ChevronRight, Trash2 } from "lucide-react";
+import { Plus, ChevronRight, Trash2, Search } from "lucide-react";
 import { Picker } from "../requirements/Picker";
-import { code, type RecordSet } from "../requirements/model";
+import { code, dateLabel, type RecordSet } from "../requirements/model";
 import { riskCode, score } from "../requirements/riskModel";
+import type { Payload } from "../../workspace";
+import { TechniqueEditor } from "./TechniqueEditor";
+import { evaluatePlanningCriteria } from "./criteria";
+import { effort, estimateHours, links, rowSignals, suggestedTypes } from "./insights";
 import {
   sections,
   characteristics,
@@ -24,7 +29,13 @@ type Props = {
   temporary: boolean;
   error: string;
   save: (rows: PlanRow[]) => Promise<void>;
+  createCase?: (payload: Payload) => Promise<boolean>;
+  reportDraft?: (stage: string) => void;
+  reviewCriteria?: boolean;
+  approveWaiver?: boolean;
 };
+const reviewFields = ["status","evidence","waiverBy","waiverReason","waiverUntil"];
+const techniqueFields = ["techniqueRequirement","techniqueDesign","targetCount"];
 function summary(section: PlanSection, rows: PlanRow[]) {
   const count = (status: string) =>
     rows.filter((r) => r.status === status).length;
@@ -34,12 +45,15 @@ function summary(section: PlanSection, rows: PlanRow[]) {
         rows.reduce((s, r) => s + Number(r[key] || 0), 0);
       const hours = sum("hours"),
         allocated = sum("capacity");
+      const reserve = sum("retestHours") + sum("regressionHours");
       return [
-        hours.toLocaleString() + " h estimated",
+        (hours + reserve).toLocaleString() + " h planned",
         allocated.toLocaleString() + " h allocated",
+        sum("actualHours").toLocaleString() + " h actual",
+        reserve.toLocaleString() + " h reserved",
         rows.some((r) => !r.capacity)
           ? "Incomplete capacity"
-          : Math.max(0, hours - allocated).toLocaleString() + " h shortfall",
+          : Math.max(0, hours + reserve - allocated).toLocaleString() + " h shortfall",
       ];
     }
     case "schedule":
@@ -60,7 +74,7 @@ function summary(section: PlanSection, rows: PlanRow[]) {
       ];
     case "criteria":
       return [
-        ...["Entry", "Exit"].map((phase) => {
+        ...["Entry", "Exit", "Suspend", "Resume"].map((phase) => {
           const list = rows.filter((r) => r.phase === phase);
           return (
             phase +
@@ -115,6 +129,30 @@ function Timeline({ rows, row }: { rows: PlanRow[]; row: PlanRow }) {
     </span>
   );
 }
+function MitigationTest({row, createCase}: {row: PlanRow; createCase: NonNullable<Props["createCase"]>}) {
+  const [expected, expect] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, notify] = useState("");
+  const [req, riskId] = (row.risk ?? "").split(":").map(Number);
+  if (!req || !riskId) return null;
+  return <details className="planCaseDraft">
+    <summary>Draft verification test case</summary>
+    <p>{row.title}</p>
+    <label>Expected outcome<textarea value={expected} rows={2}
+      onChange={e=>expect(e.target.value)} /></label>
+    <button type="button" disabled={saving || !expected.trim()} onClick={async()=>{
+      setSaving(true);
+      try {
+        if (await createCase({req,riskId,title:row.title,expected:expected.trim(),gate:"optional",key:crypto.randomUUID(),
+          steps:row.notes || undefined})) {
+          expect("");
+          notify("Test case linked to the registered risk.");
+        }
+      } finally { setSaving(false); }
+    }}>Create linked test case</button>
+    {notice && <small role="status">{notice}</small>}
+  </details>;
+}
 export function PlanPage({
   section,
   data,
@@ -124,13 +162,18 @@ export function PlanPage({
   temporary,
   error,
   save,
+  createCase,
+  reportDraft,
+  reviewCriteria,
+  approveWaiver,
 }: Props) {
   const prefix = useId();
   const [query, search] = useState("");
   const [deleting, remove] = useState(false);
   const spec = sections[section];
   const rows = data.planning?.[section] ?? [];
-  const locked = data.locked || busy;
+  const reviewOnly = data.locked && reviewCriteria && section === "criteria";
+  const locked = busy || data.locked && !reviewOnly;
   const quality = section === "quality";
   const risks =
     section === "mitigation"
@@ -148,6 +191,18 @@ export function PlanPage({
   const riskLabel = (id: string) =>
     risks.find((r) => r.key === id)?.label ?? id;
   const risk = risks.find((r) => r.key === draft?.row.risk);
+  const evaluated = section === "criteria" ? evaluatePlanningCriteria(data.workspace.state) : [];
+  const suggestions = section === "types" ? suggestedTypes(data) : [];
+  const labels = {
+    requirements: new Map(data.items.filter(r => !r.archived && (!quality || r.kind === "Non-Functional"))
+      .map(r => [String(r.id), code(r.id) + " · " + r.title])),
+    cases: new Map(data.cases.map(c => [String(c.id), "TC-" + c.id + " · " + c.title])),
+    types: new Map((data.planning?.types ?? []).filter(r=>r.id).map(r=>[r.id, r.title + " · " + r.level])),
+    dependencies: new Map(rows.filter(r=>r.id && r.id !== draft?.row.id).map(r=>[r.id,r.title])),
+    environments: new Map((data.workspace.state.catalog?.configuration ?? []).map(r=>[r.id,r.title])),
+  };
+  const estimate = draft && section === "resources"
+    ? estimateHours(rows.filter((_,i)=>i!==draft.index),Number(draft.row.caseCount || data.cases.length)) : undefined;
   const missing = risks.filter(
     (r) =>
       !r.archived &&
@@ -165,11 +220,15 @@ export function PlanPage({
       ]),
     );
     const row = { ...defaults, ...rows[index], ...initial };
-    change({ index, row, initial: row });
+    if (index < 0) row.id = crypto.randomUUID();
+    change({ index, row: section === "schedule" ? { ...row, shiftReason: "" } : row, initial: row });
   }
   const issue =
     draft &&
     (validateRow(section, draft.row, rows[draft.index]) ??
+      (draft.row.status === "Waived" && !approveWaiver &&
+        reviewFields.some(k=>(draft.row[k]??"")!==(rows[draft.index]?.[k]??""))
+        ? "A QA Lead must approve the waiver." : undefined) ??
       (draft.row.risk && !risk
         ? "This risk no longer exists. Select a different risk."
         : undefined));
@@ -199,7 +258,7 @@ export function PlanPage({
     <section className="register planPage">
       <div className="reqHeader">
         <h1>{spec.title}</h1>
-        {!quality && !draft && !data.locked && (
+        {!quality && !draft && !data.locked && rows.length > 0 && (
           <button
             className="primary"
             disabled={busy || limit}
@@ -213,14 +272,14 @@ export function PlanPage({
       <div className="contextLine">
         Revision {data.revision}
         {temporary ? " · Session only" : ""}
-        {data.locked ? " · Read only" : ""}
+        {reviewOnly ? " · Criteria review" : data.locked ? " · Read only" : ""}
         {limit ? " · Limit of 200 entries reached" : ""}
       </div>
       <p>{spec.description}</p>
       {(rows.length > 0 || quality) && (
         <div className="planStats">
-          {summary(section, rows).map((label) => (
-            <span key={label}>{label}</span>
+          {summary(section, section === "criteria" ? evaluated.map(c=>({...c.row,status:c.status})) : rows).map((label, index) => (
+            <span key={index}>{label}</span>
           ))}
         </div>
       )}
@@ -243,17 +302,27 @@ export function PlanPage({
               const row = Object.fromEntries(
                 Object.entries(draft.row).map(([key, v]) => [key, v.trim()]),
               );
-              if (quality && row.decision === "Exclude") delete row.measure;
+              if (quality && row.decision === "Exclude")
+                for (const key of ["measure","metric","operator","threshold"]) delete row[key];
+              if (section === "schedule" && !row.shiftReason && draft.initial.shiftReason)
+                row.shiftReason = draft.initial.shiftReason;
               const next = rows.slice();
-              next[draft.index < 0 ? rows.length : draft.index] = row;
+              next[draft.index < 0 ? rows.length : draft.index] = reviewOnly
+                ? { ...rows[draft.index], ...Object.fromEntries(reviewFields.map(key=>[key,row[key]??""])) }
+                : row;
               await save(next);
               search("");
             }}
           >
             <div className="planFields">
               {spec.fields.map((f) => {
-                if (f.key === "measure" && draft.row.decision === "Exclude")
+                if (quality && draft.row.decision === "Exclude" &&
+                  ["measure","metric","operator","threshold"].includes(f.key))
                   return null;
+                if (section === "techniques" && techniqueFields.includes(f.key)) return null;
+                if (reviewOnly && !reviewFields.includes(f.key)) return null;
+                if (f.key.startsWith("waiver") && draft.row.status !== "Waived") return null;
+                if (["operator","threshold"].includes(f.key) && (!draft.row.metric || draft.row.metric === "Manual")) return null;
                 const update = (v: string) => {
                   remove(false);
                   change({ ...draft, row: { ...draft.row, [f.key]: v } });
@@ -262,30 +331,40 @@ export function PlanPage({
                 const mandatory = required(f, draft.row);
                 const riskField = f.key === "risk";
                 const id = prefix + "-" + f.key;
+                const linkLabels = f.kind && f.kind in labels ? labels[f.kind as keyof typeof labels] : undefined;
                 return (
                   <div
                     key={f.key}
                     className={
-                      f.kind === "notes" || f.key === "evidence"
+                      f.kind === "notes" || f.key === "evidence" || linkLabels
                         ? "planWide"
                         : ""
                     }
                   >
-                    <label htmlFor={f.options ? undefined : id}>
+                    <label htmlFor={f.options || linkLabels ? undefined : id}>
                       {f.label}
                       {mandatory && <span aria-hidden="true"> *</span>}
                     </label>
-                    {f.options ? (
+                    {linkLabels ? <div className="planLinks">
+                      <Picker label={f.label} value="" placeholder="Add link" searchable
+                        options={[...linkLabels.keys()].filter(key=>!links(value).includes(key))}
+                        disabled={locked} display={key=>linkLabels.get(key)??key}
+                        onChange={v=>update([...links(value),v].join(","))} />
+                      {links(value).map(key=><button key={key} type="button" disabled={locked}
+                        aria-label={"Unlink "+(linkLabels.get(key)??key)}
+                        onClick={()=>update(links(value).filter(id=>id!==key).join(","))}>{linkLabels.get(key)??key} ×</button>)}
+                    </div> : f.options ? (
                       <Picker
                         label={f.label}
                         value={value}
                         options={
                           riskField
                             ? risks.filter((r) => !r.archived).map((r) => r.key)
-                            : f.options
+                            : f.key === "status" && section === "criteria" && !approveWaiver && value !== "Waived"
+                              ? f.options.filter(option=>option!=="Waived") : f.options
                         }
                         disabled={locked || (quality && f.key === "title")}
-                        clear={riskField}
+                        clear={riskField || f.optional}
                         placeholder={
                           riskField ? "Project risk · Unlinked" : "Select…"
                         }
@@ -309,7 +388,7 @@ export function PlanPage({
                         autoFocus={f.key === "title"}
                         disabled={locked}
                         required={mandatory}
-                        inputMode={f.kind === "hours" ? "decimal" : undefined}
+                        inputMode={f.kind === "hours" || f.kind === "nonnegative" ? "decimal" : undefined}
                         type={f.kind === "date" ? "date" : "text"}
                         placeholder={f.hint}
                         value={value}
@@ -327,6 +406,30 @@ export function PlanPage({
                 );
               })}
             </div>
+            {section === "techniques" && <TechniqueEditor row={draft.row} savedRow={rows[draft.index]}
+              data={data} disabled={locked} change={row=>change({...draft,row})} createCase={createCase} />}
+            {section === "resources" && <div className="planSignals">
+              <small>{effort(draft.row).toLocaleString()} h planned incl. reserves · {Number(draft.row.actualHours||0).toLocaleString()} h actual</small>
+              {estimate !== undefined && <button type="button" disabled={locked}
+                onClick={()=>change({...draft,row:{...draft.row,hours:String(estimate)}})}>Use historical estimate · {estimate} h</button>}
+              {estimate === undefined && <small>Add actual hours and case count to a previous allocation for estimate suggestions.</small>}
+            </div>}
+            {section === "schedule" && draft.row.originalStart && <p>Original schedule · {draft.row.originalStart} – {draft.row.originalDue}</p>}
+            {section === "schedule" && draft.initial.shiftReason && <p>Last date change · {draft.initial.shiftReason}</p>}
+            {section === "criteria" && draft.index >= 0 && evaluated[draft.index]?.automatic && <p>
+              Current result · {evaluated[draft.index].status}
+              {" · "}{evaluated[draft.index].actual?.toLocaleString(undefined,{maximumFractionDigits:2}) ?? "No evidence"}
+            </p>}
+            {section === "deliverables" && <div className="planSignals">
+              {draft.row.acceptedAt && <small>Accepted {dateLabel(draft.row.acceptedAt)} · version {draft.row.documentVersion || "unspecified"}</small>}
+              <button type="button" disabled={busy || !reportDraft} onClick={()=>reportDraft?.(draft.row.reportStage||"Execution")}>Generate draft report</button>
+            </div>}
+            {section === "mitigation" && risk && createCase && !locked && (
+              rows[draft.index]?.risk === risk.key
+                ? <MitigationTest row={rows[draft.index]} createCase={createCase} />
+                : <small>Save the mitigation action before creating its verification case.</small>
+            )}
+            {draft.index >= 0 && rowSignals(section,rows[draft.index],data).map(signal=><small className="planSignal" key={signal}>{signal}</small>)}
             <footer>
               {draft.index >= 0 && !data.locked && (
                 <button
@@ -354,9 +457,9 @@ export function PlanPage({
                   change();
                 }}
               >
-                {data.locked ? "Close" : "Cancel"}
+                {locked && !busy ? "Close" : "Cancel"}
               </button>
-              {!data.locked && !deleting && (
+              {(!data.locked || reviewOnly) && !deleting && (
                 <button className="primary" disabled={busy || !!issue}>
                   Save {spec.noun}
                 </button>
@@ -366,19 +469,23 @@ export function PlanPage({
         </SideEditor>
       )}
 
-      {entries.length > 0 && (
+      {suggestions.length > 0 && !draft && !locked && <div className="planSignals">
+        {suggestions.map(([title,reason])=><button type="button" key={title} title={reason} disabled={limit}
+          onClick={()=>open(-1,{title,level:"System"})}><Plus size={14} /> {title} <small>{reason}</small></button>)}
+      </div>}
+      {entries.length > 0 && <label className="reqSearch planSearchField">
+        <Search />
         <input
-          className="planSearch"
           type="search"
           placeholder="Search this list…"
           aria-label="Search this list"
           value={query}
           onChange={(e) => search(e.target.value)}
         />
-      )}
-      <div className="stageCard recordCard">
+      </label>}
+      <div className="stageCard recordCard scrollRegion" role="region" aria-label={spec.title + " results"} tabIndex={0}>
         {results.length > 0 && (
-          <div className="recordLine recordHead">
+          <div className="recordLine recordHead scrollHeader">
             <span>Title</span>
             <span>Details</span>
             <span>
@@ -394,6 +501,8 @@ export function PlanPage({
           </div>
         )}
         {results.map(({ index, row }) => {
+          const evaluation = evaluated[index];
+          const signals = rowSignals(section,row,data);
           const detail = [
             row.phase,
             row.owner,
@@ -408,26 +517,28 @@ export function PlanPage({
             ? index < 0
               ? "Not reviewed"
               : row.decision
-            : row.status ||
+            : evaluation?.status || row.status ||
               row.level ||
               row.coverage ||
               (row.hours ? row.hours + " h" : "");
           return (
             <button
               className="recordLine"
-              key={quality ? row.title : index}
+              key={quality ? row.title : row.id || index}
               disabled={!!draft || busy || (index < 0 && data.locked)}
               onClick={() => open(index, row)}
             >
               <span>
                 <strong>{row.title}</strong>
                 {section === "schedule" && <Timeline rows={rows} row={row} />}
+                {signals.length > 0 && <small className="planSignal">{signals.join(" · ")}</small>}
               </span>
               <span
                 className="recordDetail"
                 title={detail || row.measure || row.notes}
               >
-                {detail || row.measure || row.notes || "—"}
+                {evaluation?.automatic ? [detail,row.metric,evaluation.actual?.toLocaleString(undefined,{maximumFractionDigits:1}) ?? "No evidence",evaluation.invalidWaiver && "Expired or incomplete waiver"].filter(Boolean).join(" · ")
+                : detail || row.measure || row.notes || "—"}
               </span>
               <span
                 className={row.status || quality ? "recordStatus" : undefined}
@@ -440,9 +551,12 @@ export function PlanPage({
           );
         })}
         {!results.length && (
-          <p className="planEmpty">
-            {query ? "No matches." : "No entries yet."}
-          </p>
+          <RecordEmpty
+            noun={spec.noun}
+            onClear={query.trim() ? () => search("") : undefined}
+            onAdd={!quality && !draft && !data.locked ? () => open() : undefined}
+            disabled={busy || limit}
+          />
         )}
       </div>
       {missing.length > 0 && (

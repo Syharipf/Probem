@@ -1,0 +1,905 @@
+/* Scoped styles for OverviewInsights and Lifecycle. */
+.oiInsights,
+.oiLifecycle,
+.oiPanel {
+  --oi-surface: #121316;
+  --oi-raised: #17181c;
+  --oi-raised-2: #1d1e23;
+  --oi-line: #2a2b31;
+  --oi-line-soft: #202127;
+  --oi-line-strong: #3a3b42;
+  --oi-ink: #f4f1e9;
+  --oi-text: #d7d5cf;
+  --oi-muted: #9c9da5;
+  --oi-faint: #74767f;
+  --oi-gold: #e7bf7c;
+  --oi-gold-strong: #f3d6a2;
+  --oi-gold-wash: rgba(231, 191, 124, 0.11);
+  --oi-fail: #ea9386;
+  --oi-pass: #8fcfb1;
+  --oi-warn: #efb17b;
+  color: var(--oi-text);
+  font-variant-numeric: tabular-nums;
+}
+.oiInsights,
+.oiLifecycle {
+  container-type: inline-size;
+}
+.oiPanel {
+  min-width: 0;
+  margin: 0;
+  padding: 13px 14px 12px;
+  background: var(--oi-surface);
+  border: 1px solid var(--oi-line);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  overflow-wrap: anywhere;
+}
+.oiInsights button,
+.oiLifecycle button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  white-space: normal;
+  cursor: pointer;
+}
+.oiInsights :focus-visible,
+.oiLifecycle :focus-visible {
+  outline: 2px solid var(--oi-gold);
+  outline-offset: 2px;
+}
+.oiGrid {
+  display: block;
+  column-gap: 12px;
+}
+.oiGrid > .oiPanel {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+.oiGrid > .oiPanel:last-child {
+  margin-bottom: 0;
+}
+@container (min-width: 740px) {
+  .oiGrid {
+    columns: 2;
+  }
+}
+
+/* Panel headings and shared empty/footnote styles. */
+.oiHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 9px;
+}
+.oiPanel .oiTitle {
+  margin: 0;
+  color: var(--oi-ink);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.3;
+  letter-spacing: 0.005em;
+}
+.oiPanel .oiMeta {
+  margin-left: auto;
+  color: var(--oi-faint);
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.oiPanel .oiHeadLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 6px;
+  border-radius: 6px;
+  color: var(--oi-gold);
+  font-size: 11px;
+  font-weight: 560;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.oiPanel .oiHeadLink svg {
+  width: 12px;
+  height: 12px;
+}
+.oiPanel .oiHeadLink:hover:enabled {
+  background: var(--oi-gold-wash);
+  color: var(--oi-gold-strong);
+}
+.oiEmpty {
+  padding: 2px 0 1px;
+}
+.oiPanel .oiEmptyText {
+  margin: 0;
+  color: var(--oi-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.oiActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.oiAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 27px;
+  padding: 4px 8px;
+  border: 1px solid var(--oi-line-strong);
+  border-radius: 7px;
+  background: var(--oi-gold-wash);
+  color: var(--oi-gold);
+  font-size: 11px;
+  font-weight: 570;
+  text-align: left;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.oiAction svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.oiInsights .oiAction:hover:enabled {
+  border-color: var(--oi-gold);
+  background: rgba(231, 191, 124, 0.18);
+  color: var(--oi-gold-strong);
+}
+.oiPanel .oiNote {
+  margin: 7px 0 0;
+  color: var(--oi-warn);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.oiPanel .oiFinePrint {
+  margin: 7px 0 0;
+  color: var(--oi-muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+.oiPanel .oiFootNote {
+  margin: 6px 0 0;
+  color: var(--oi-faint);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.oiPanel .oiWarn {
+  margin: 6px 0 0;
+  color: var(--oi-warn);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.oiStatic {
+  background: transparent;
+}
+
+/* Lifecycle. */
+.oiStages {
+  display: grid;
+}
+.oiLifecycle .oiStage {
+  border-top: 1px solid var(--oi-line-soft);
+}
+.oiLifecycle .oiStage:first-child {
+  border-top: 0;
+}
+.oiLifecycle .oiStage summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: normal;
+  transition: background 140ms var(--ease);
+}
+.oiLifecycle .oiStage summary::-webkit-details-marker {
+  display: none;
+}
+.oiLifecycle .oiStage summary:hover {
+  background: var(--oi-gold-wash);
+}
+.oiLifecycle .oiStage[open] > summary {
+  background: rgba(231, 191, 124, 0.06);
+}
+.oiStageName {
+  flex: none;
+  color: var(--oi-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.oiStageSummary {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--oi-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.oiLifecycle .oiStage summary svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--oi-faint);
+  transition: transform 160ms var(--ease), color 160ms var(--ease);
+}
+.oiLifecycle .oiStage[open] summary svg {
+  transform: rotate(90deg);
+  color: var(--oi-gold);
+}
+.oiLifecycle .oiStageItems {
+  display: grid;
+  gap: 1px;
+  margin: 0 0 5px 7px;
+  padding-left: 7px;
+  border-left: 1px solid var(--oi-line);
+  animation: oiReveal 170ms var(--ease);
+}
+.oiItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  text-align: left;
+  transition: background 130ms var(--ease);
+}
+.oiLifecycle .oiItem:hover:enabled {
+  background: var(--oi-gold-wash);
+}
+.oiItemName {
+  min-width: 0;
+  color: var(--oi-ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.oiItemSummary {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--oi-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.oiItem svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--oi-gold);
+  opacity: 0.65;
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+.oiLifecycle .oiItem:hover:enabled svg,
+.oiLifecycle .oiItem:focus-visible svg {
+  transform: translateX(2px);
+  opacity: 1;
+}
+
+/* Execution & defects trend. */
+.oiLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.oiLegendBtn,
+.oiLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 1px solid var(--oi-line-soft);
+  border-radius: 999px;
+  background: var(--oi-raised);
+  color: var(--oi-muted);
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: left;
+  transition: border-color 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease);
+}
+.oiLegendBtn b,
+.oiLegendItem b {
+  margin-left: 1px;
+  color: var(--oi-ink);
+  font-weight: 600;
+}
+.oiInsights .oiLegendBtn:hover:enabled {
+  border-color: var(--oi-gold);
+  background: var(--oi-gold-wash);
+  color: var(--oi-text);
+}
+.oiDot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.oiDotAttempts {
+  background: var(--oi-gold);
+}
+.oiDotDefects {
+  background: var(--oi-fail);
+}
+.oiRange {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--oi-line-soft);
+  border-radius: 7px;
+  background: var(--oi-raised);
+}
+.oiRange button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 7px;
+  border-radius: 5px;
+  color: var(--oi-muted);
+  font-size: 10.5px;
+  font-weight: 560;
+  text-align: center;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.oiInsights .oiRange button:hover:enabled {
+  background: var(--oi-raised-2);
+  color: var(--oi-ink);
+}
+.oiInsights .oiRange button[aria-pressed="true"] {
+  background: var(--oi-gold);
+  color: #19140c;
+  font-weight: 650;
+}
+.oiInsights .oiRange button[aria-pressed="true"]:hover:enabled {
+  background: var(--oi-gold-strong);
+  color: #19140c;
+}
+.oiPlotScroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 2px 0 6px;
+  padding-bottom: 3px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.oiPlot {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  min-width: 100%;
+}
+.oiPlot[data-days="30"] {
+  min-width: 520px;
+}
+.oiDay {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+.oiDayBars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 112px;
+  padding: 0 1px;
+  border-bottom: 1px solid var(--oi-line-strong);
+  background-image: repeating-linear-gradient(
+    to top,
+    transparent 0 calc(25% - 1px),
+    rgba(255, 255, 255, 0.055) calc(25% - 1px) 25%
+  );
+}
+.oiBarSlot {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 15px;
+  height: 100%;
+}
+.oiPlot[data-days="30"] .oiBarSlot {
+  max-width: 7px;
+}
+.oiBarSlotEmpty {
+  pointer-events: none;
+}
+.oiBarBtn {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  transition: background 130ms var(--ease);
+}
+.oiInsights .oiBarBtn:hover:enabled {
+  background: rgba(231, 191, 124, 0.08);
+}
+.oiInsights .oiBarBtn:focus-visible {
+  background: rgba(231, 191, 124, 0.1);
+  outline-offset: -1px;
+}
+.oiBar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px 3px 0 0;
+  transform-origin: bottom center;
+  transition: transform 190ms var(--ease), filter 140ms var(--ease);
+  animation: oiBarIn 240ms var(--ease);
+}
+.oiBar-attempts {
+  background: linear-gradient(180deg, var(--oi-gold-strong), #c69854);
+}
+.oiBar-defects {
+  background: linear-gradient(180deg, #f1a79c, #c96d61);
+}
+.oiBarBtn:hover:enabled .oiBar,
+.oiBarBtn:focus-visible .oiBar {
+  filter: brightness(1.16);
+}
+.oiDayLabel {
+  display: block;
+  min-height: 16px;
+  padding-top: 4px;
+  color: var(--oi-faint);
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+.oiReadout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 22px;
+  margin: 2px 0 4px;
+  color: var(--oi-muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+.oiReadout strong {
+  color: var(--oi-ink);
+  font-weight: 600;
+}
+.oiReadout > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Attempts by test type. */
+.oiTypeList {
+  display: grid;
+}
+.oiType {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, minmax(34px, 54px));
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  text-align: right;
+}
+.oiType > span:first-child {
+  text-align: left;
+}
+.oiTypeHead {
+  padding: 0 4px 5px;
+  border-bottom: 1px solid var(--oi-line);
+}
+.oiTypeHead span,
+.oiTypeHead small {
+  color: var(--oi-faint);
+  font-size: 10px;
+  font-weight: 580;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.oiTypeRow {
+  min-height: 33px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--oi-line-soft);
+  border-radius: 6px;
+  color: var(--oi-text);
+  transition: background 130ms var(--ease);
+}
+.oiInsights .oiTypeRow:hover:enabled {
+  background: var(--oi-gold-wash);
+  color: var(--oi-ink);
+}
+.oiTypeRow:last-child {
+  border-bottom: 0;
+}
+.oiTypeStatic {
+  cursor: default;
+}
+.oiTypeName {
+  min-width: 0;
+  color: var(--oi-ink);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.oiType b {
+  font-size: 12px;
+  font-weight: 570;
+  font-variant-numeric: tabular-nums;
+}
+.oiCountPass {
+  color: var(--oi-pass);
+}
+.oiCountFail {
+  color: var(--oi-fail);
+}
+.oiCountOther {
+  color: var(--oi-muted);
+}
+
+/* Effort & milestones. */
+.oiStatsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.oiStat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 7px 8px;
+  border: 1px solid var(--oi-line-soft);
+  border-radius: 8px;
+  background: var(--oi-raised);
+  text-align: left;
+  transition: border-color 140ms var(--ease), background 140ms var(--ease);
+}
+.oiInsights .oiStat:hover:enabled {
+  border-color: var(--oi-gold);
+  background: var(--oi-gold-wash);
+}
+.oiStatText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.oiStatLabel {
+  color: var(--oi-faint);
+  font-size: 10px;
+  font-weight: 580;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.oiStatValue {
+  color: var(--oi-ink);
+  font-size: 12.5px;
+  font-weight: 590;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.oiStat > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  color: var(--oi-gold);
+  opacity: 0.65;
+}
+.oiMeter {
+  display: flex;
+  height: 4px;
+  margin: 8px 1px 0;
+  border-radius: 99px;
+  background: var(--oi-raised-2);
+  overflow: hidden;
+}
+.oiMeter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--oi-gold);
+  transition: width 200ms var(--ease);
+}
+.oiMeter[data-over="true"] span {
+  background: var(--oi-fail);
+}
+.oiMilestones {
+  display: grid;
+  margin-top: 9px;
+}
+.oiMilestoneHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--oi-line-soft);
+  border-radius: 8px;
+  background: var(--oi-raised);
+  text-align: left;
+  transition: border-color 140ms var(--ease), background 140ms var(--ease);
+}
+.oiMilestoneHead > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  color: var(--oi-gold);
+  opacity: 0.65;
+}
+.oiInsights .oiMilestoneHead:hover:enabled {
+  border-color: var(--oi-gold);
+  background: var(--oi-gold-wash);
+}
+.oiMilestone {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 6px;
+  border-bottom: 1px solid var(--oi-line-soft);
+  border-radius: 5px;
+  text-align: left;
+  transition: background 130ms var(--ease);
+}
+.oiMilestone:last-child {
+  border-bottom: 0;
+}
+.oiInsights .oiMilestone:hover:enabled {
+  background: var(--oi-gold-wash);
+}
+.oiDue {
+  flex: none;
+  color: var(--oi-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.oiDue[data-late="true"] {
+  color: var(--oi-fail);
+}
+.oiMilestoneTitle {
+  flex: 1 1 110px;
+  min-width: 0;
+  color: var(--oi-ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.oiMilestoneStatus {
+  flex: none;
+  margin-left: auto;
+  color: var(--oi-faint);
+  font-size: 10.5px;
+}
+
+/* Release readiness. */
+.oiChecks {
+  display: grid;
+}
+.oiCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--oi-line-soft);
+  border-radius: 6px;
+  text-align: left;
+  transition: background 130ms var(--ease);
+}
+.oiCheck:last-child {
+  border-bottom: 0;
+}
+.oiInsights .oiCheck:hover:enabled {
+  background: var(--oi-gold-wash);
+}
+.oiStatusDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.035);
+}
+.oiStatus-ok {
+  background: var(--oi-pass);
+}
+.oiStatus-warn {
+  background: var(--oi-warn);
+}
+.oiStatus-idle {
+  background: var(--oi-faint);
+}
+.oiCheckLabel {
+  min-width: 0;
+  color: var(--oi-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.oiCheckValue {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--oi-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.oiCheckArrow {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--oi-gold);
+  opacity: 0.6;
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+.oiInsights .oiCheck:hover:enabled .oiCheckArrow {
+  transform: translateX(2px);
+  opacity: 1;
+}
+
+/* Recent activity. */
+.oiActivityList {
+  display: grid;
+}
+.oiActivityRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--oi-line-soft);
+  border-radius: 6px;
+  text-align: left;
+  transition: background 130ms var(--ease);
+}
+.oiActivityRow:last-child {
+  border-bottom: 0;
+}
+.oiInsights .oiActivityRow:hover:enabled {
+  background: var(--oi-gold-wash);
+}
+.oiActivityLabel {
+  flex: 1 1 140px;
+  min-width: 0;
+  color: var(--oi-ink);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.oiActivityRole {
+  flex: none;
+  color: var(--oi-faint);
+  font-size: 10.5px;
+  text-transform: capitalize;
+}
+.oiActivityTime {
+  flex: none;
+  margin-left: auto;
+  color: var(--oi-muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.oiActivityArrow {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--oi-gold);
+  opacity: 0.6;
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+.oiInsights .oiActivityRow:hover:enabled .oiActivityArrow {
+  transform: translateX(2px);
+  opacity: 1;
+}
+
+@keyframes oiBarIn {
+  from {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+}
+@keyframes oiReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@container (max-width: 360px) {
+  .oiPanel .oiTitle {
+    font-size: 12.5px;
+  }
+  .oiPlot[data-days="30"] {
+    min-width: 450px;
+  }
+  .oiStatsGrid {
+    grid-template-columns: 1fr;
+  }
+  .oiLegend {
+    gap: 4px;
+  }
+  .oiType {
+    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(30px, 42px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oiInsights *,
+  .oiLifecycle * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .oiLifecycle .oiItem:hover:enabled svg,
+  .oiLifecycle .oiItem:focus-visible svg,
+  .oiInsights .oiCheck:hover:enabled .oiCheckArrow,
+  .oiInsights .oiActivityRow:hover:enabled .oiActivityArrow {
+    transform: none;
+  }
+}
+
+.projectOverview .ovLifecyclePanel > .oiLifecycle {
+  grid-column: 1 / -1;
+}
+
+.oiStages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+@container (min-width: 480px) {
+  .oiStages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 850px) {
+  .oiStages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.oiLifecycle .oiStage {
+  border: 1px solid var(--border-color, #303238);
+  border-radius: var(--radius-md, 8px);
+  padding: var(--space-3, 12px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

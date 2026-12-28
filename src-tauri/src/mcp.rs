@@ -29,6 +29,41 @@ pub(crate) const MAX_MESSAGE: u64 = 256 * 1024;
 const USAGE: &str =
     "Usage: probem mcp (--project <folder> [--team] | --cloud <project-uuid>) [--write]";
 
+pub(crate) fn import_report(args: impl Iterator<Item = OsString>) -> Result<(), String> {
+    const USAGE: &str = "Usage: probem import-report --project <folder> --format <format> --report <path> --receipt <key> --build <target>";
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    let mut args = args;
+    let mut flags = std::collections::BTreeMap::new();
+    while let Some(key) = args.next() {
+        let key = key.into_string().map_err(|_| USAGE)?;
+        if !matches!(key.as_str(), "--project" | "--format" | "--report" | "--receipt" | "--build") ||
+            flags.insert(key, args.next().ok_or(USAGE)?).is_some() {
+            return Err(USAGE.into());
+        }
+    }
+    let project = PathBuf::from(flags.get("--project").ok_or(USAGE)?);
+    let report = PathBuf::from(flags.get("--report").ok_or(USAGE)?);
+    let text = |key| flags.get(key).and_then(|value| value.to_str()).ok_or(USAGE);
+    let format = text("--format")?;
+    let receipt = text("--receipt")?;
+    let build = text("--build")?;
+    let token = std::env::var("PROBEM_CI_TOKEN").ok().filter(|value| !value.trim().is_empty() && !value.starts_with("http:"))
+        .ok_or("Set PROBEM_CI_TOKEN to the desktop CI import token for this project")?;
+    let root = crate::accounts::installation_root()?;
+    let mut workspace = Workspace::connect_ci(&root, &project, token)?;
+    let metadata = std::fs::metadata(&report).map_err(|_| "Cannot open report file")?;
+    if !metadata.is_file() || metadata.len() > LIMIT {
+        return Err("Choose a regular UTF-8 report file up to 4 MiB".into());
+    }
+    let mut raw = String::new();
+    std::fs::File::open(report).map_err(|_| "Cannot open report file")?.take(LIMIT + 1).read_to_string(&mut raw)
+        .map_err(|_| "Cannot read UTF-8 report")?;
+    if raw.is_empty() || raw.len() as u64 > LIMIT { return Err("Report must be between 1 byte and 4 MiB".into()); }
+    let result = workspace.import_report(format, receipt, build, &raw)?;
+    println!("{}", result.as_str().ok_or("Unexpected import response")?);
+    Ok(())
+}
+
 pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let mut args = args;
     let cloud = match args.next().as_deref().and_then(|flag| flag.to_str()) {
@@ -57,7 +92,8 @@ pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
         return Err("Use a desktop MCP token for STDIO".into());
     }
     let folder = PathBuf::from(target);
-    let mut workspace = Workspace::connect(&folder, writable, Some(token))?;
+    let root = crate::accounts::installation_root()?;
+    let mut workspace = Workspace::connect(&root, &folder, writable, Some(token))?;
     let available = tools::list(&workspace.role, writable);
     let mut session = Session::default();
     serve(io::stdin().lock(), io::stdout().lock(), |request| {
@@ -68,12 +104,13 @@ pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
 
 #[cfg(any(feature = "host", test))]
 pub(crate) fn http_reply(
+    root: &std::path::Path,
     folder: &std::path::Path,
     token: &str,
     message: Value,
 ) -> Result<Option<Value>, String> {
     let writable = token.starts_with("w_");
-    let mut workspace = Workspace::connect(folder, writable, Some(format!("http:{token}")))?;
+    let mut workspace = Workspace::connect(root, folder, writable, Some(format!("http:{token}")))?;
     let available = tools::list(&workspace.role, writable);
     // Stateless HTTP authenticates each request independently of the handshake.
     let mut session = if message["method"] == "initialize" {

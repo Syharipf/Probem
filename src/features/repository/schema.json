@@ -11,7 +11,7 @@
       "Ready",
       "Retired"
     ],
-    "description": "Describe a behavior and link it to the requirements and tests that exercise it."
+    "description": "Describe a positive, negative or alternative flow. Link its acceptance criterion and the tests that exercise it."
   },
   "Test Cases": {
     "section": "caseDetails",
@@ -34,7 +34,7 @@
       "Custom"
     ],
     "cases": true,
-    "description": "Group test cases for repeatable checks. Results remain attached to individual cases."
+    "description": "Build an ordered test selection or a dynamic suite from tags and changed requirements. Outcomes remain attached to individual cases."
   },
   "Test Data": {
     "section": "datasets",
@@ -43,12 +43,24 @@
     "notes": "Setup, expected values & cleanup",
     "reference": "Fixture or generator reference",
     "value": "Data classification",
+    "environment": true,
+    "cases": true,
     "statuses": [
       "Draft",
       "Ready",
+      "Used",
+      "Broken",
       "Retired"
     ],
     "description": "Document synthetic or masked fixtures and reset instructions. Do not enter personal data or secrets."
+  },
+  "Shared Steps": {
+    "section": "sharedSteps",
+    "noun": "shared steps",
+    "title": "Shared steps title",
+    "notes": "Test steps",
+    "value": "Preconditions",
+    "description": "Reusable procedures for requirements-linked test cases."
   },
   "Automation Scripts": {
     "section": "scripts",
@@ -121,6 +133,7 @@
       "Blocked"
     ],
     "environment": true,
+    "cases": true,
     "description": "Track external services, packages and prerequisites per environment."
   },
   "Devices & Browsers": {
@@ -138,7 +151,7 @@
     "environment": true,
     "description": "Maintain the compatibility matrix for physical devices, emulators and browsers."
   },
-  "Tools & Integrations": {
+  "Project Tools": {
     "section": "tools",
     "noun": "tool",
     "title": "Tool or integration",

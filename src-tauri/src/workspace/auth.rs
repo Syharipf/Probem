@@ -1,122 +1,373 @@
 mod guests;
+mod identity;
+mod remembered;
+pub(crate) use identity::identity_command;
+pub(crate) use remembered::{clear_saved_login, forget_login, remember_login, restore_login};
+use crate::accounts::{self, Account};
 use crate::domain::*;
 pub(crate) use guests::{guest_access, guest_admin};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
-use super::storage::{log, sql};
-use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
+use super::storage::{log, project_identity, sql};
+use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordVerifier};
 use rand_core::OsRng;
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex},
 };
+
 #[derive(Clone)]
 struct Session {
     guest: bool,
+    web: bool,
+    expires: i64,
     project: String,
+    /// `g:<account id>` for installation accounts, `guest:<id>` for invites.
     account: String,
+    username: String,
+    version: i64,
+    selected_role: Option<String>,
     hash: String,
 }
 type Sessions = HashMap<String, Session>;
 static SESSIONS: LazyLock<Mutex<Sessions>> = LazyLock::new(Default::default);
-pub(crate) fn authorize(db: &Connection, project: &str, token: &str) -> Result<String> {
-    if token.is_empty() && super::configured(db)? == false {
-        return Ok("personal".into());
-    }
-    let session = SESSIONS
-        .lock()
-        .map_err(|_| "Session unavailable")?
-        .get(token)
-        .cloned();
-    if let Some(session) = session {
-        if session.guest {
-            return guests::authorize_guest(db, project, &session);
-        }
-        if session.project == project
-            && db
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM users WHERE role=? AND hash=?)",
-                    params![session.account, session.hash],
-                    |r| r.get::<_, bool>(0),
-                )
-                .map_err(sql)?
-        {
-            return Ok(session.account.split(':').next().unwrap().to_owned());
-        }
-    }
-    log(db, "anonymous", "denied", "Invalid project session")?;
-    Err("Sign in to this project".into())
-}
-fn password<'input>(input: &'input Value, key: &str) -> Result<&'input str> {
-    input[key]
-        .as_str()
-        .filter(|value| (10..=256).contains(&value.trim().len()) && value.len() <= 256)
-        .ok_or("Use passwords of 10–256 bytes".into())
-}
-fn hashed(pass: &str) -> Result<String> {
-    Argon2::default()
-        .hash_password(pass.as_bytes(), &SaltString::generate(&mut OsRng))
-        .map_err(|_| "Credential setup failed".to_owned())
-        .map(|h| h.to_string())
+
+fn sessions() -> Result<std::sync::MutexGuard<'static, Sessions>> {
+    SESSIONS.lock().map_err(|_| "Session unavailable".into())
 }
 
-fn username(input: &Value) -> Result<String> {
-    let name = field(input, "username")?.to_ascii_lowercase();
-    if name.len() > 48
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    {
-        return Err("Use 1–48 letters, digits, dots, underscores or hyphens".into());
+fn drop_sessions(account: &str) {
+    if let Ok(mut sessions) = SESSIONS.lock() {
+        sessions.retain(|_, session| session.account != account);
     }
-    Ok(name)
 }
+
+fn team(db: &Connection, project: &str) -> Result<bool> {
+    Ok(accounts::owner_exists(db)? || accounts::project_team(db, project)? || legacy_users(db)? > 0)
+}
+
+pub(crate) fn configured(db: &Connection) -> Result<bool> {
+    team(db, &project_identity(db)?)
+}
+
+fn legacy_users(db: &Connection) -> Result<i64> {
+    db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
+        .map_err(sql)
+}
+
+fn legacy_hash(db: &Connection, name: &str) -> Result<Option<(String, String)>> {
+    db.query_row(
+        "SELECT role,hash FROM users
+         WHERE (instr(role,':')>0 AND substr(role,instr(role,':')+1)=? COLLATE NOCASE)
+            OR role=? COLLATE NOCASE
+         ORDER BY instr(role,':')>0 DESC LIMIT 1",
+        params![name, name],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()
+    .map_err(sql)
+}
+
+fn legacy_role(key: &str) -> &str {
+    key.split_once(':').map_or(key, |(role, _)| role)
+}
+
+fn authority_project(db: &Connection, requested: &str) -> Result<String> {
+    let identity = project_identity(db)?;
+    if !requested.starts_with("host:") && requested != identity
+        && super::storage::data_dir(db)?.file_name() != Some(".probem".as_ref()) {
+        return Err("Project changed. Reconnect.".into());
+    }
+    Ok(identity)
+}
+
+pub(crate) fn authorize(db: &Connection, project: &str, token: &str) -> Result<String> {
+    if token.is_empty() {
+        if !project.starts_with("host:") && !team(db, &authority_project(db, project)?)? {
+            return Ok("personal".into());
+        }
+        return Err("Sign in to this project".into());
+    }
+    let session = sessions()?.get(token).cloned();
+    let Some(session) = session else {
+        return Err("Sign in to this project".into());
+    };
+    if session.expires <= chrono::Utc::now().timestamp() {
+        logout(token)?;
+        return Err("Session expired. Sign in again.".into());
+    }
+    if session.guest {
+        return guests::authorize_guest(db, project, &session);
+    }
+    if session.web != project.starts_with("host:") {
+        return Err("Sign in on this channel".into());
+    }
+    let Some(account) = accounts::account_by_id(db, session.account.trim_start_matches("g:"))?
+    else {
+        log(db, &session.username, "denied", "Account disabled")?;
+        return Err("Session ended. Sign in again.".into());
+    };
+    if account.version != session.version {
+        drop_sessions(&session.account);
+        log(db, &account.username, "denied", "Session revoked")?;
+        return Err("Session ended. Sign in again.".into());
+    }
+    match accounts::membership(db, &account, &authority_project(db, project)?)? {
+        Some(membership) => Ok(if membership.role == "owner" {
+            session.selected_role.unwrap_or(membership.role)
+        } else {
+            membership.role
+        }),
+        None => {
+            log(db, &account.username, "denied", "Not a member of this project")?;
+            Err("This account is not a member of this project".into())
+        }
+    }
+}
+
+pub(crate) fn recovery_role(db: &Connection, project: &str, token: &str) -> Result<String> {
+    let active = sessions()?;
+    let session = active.get(token).filter(|session| !session.web && !session.guest
+        && session.expires > chrono::Utc::now().timestamp()).ok_or("Sign in again")?;
+    let account = accounts::account_by_id(db, session.account.trim_start_matches("g:"))?
+        .filter(|account| account.version == session.version).ok_or("Sign in again")?;
+    accounts::membership(db, &account, project)?
+        .filter(|membership| !membership.temporary)
+        .map(|membership| if membership.role == "owner" { session.selected_role.clone().unwrap_or(membership.role) } else { membership.role }).ok_or_else(|| "No permanent project membership".into())
+}
+
+pub(crate) fn require_member_admin(db: &Connection, project: &str, token: &str) -> Result<()> {
+    let role = authorize(db, project, token)?;
+    if role == "personal" || role == "owner" { return Ok(()); }
+    let active = sessions()?;
+    let session = active.get(token).filter(|s| !s.guest).ok_or("A permanent QA Lead is required")?;
+    let account = accounts::account_by_id(db, session.account.trim_start_matches("g:"))?
+        .ok_or("A permanent QA Lead is required")?;
+    if account.role != "lead" { return Err("A permanent QA Lead is required".into()); }
+    Ok(())
+}
+
+pub(super) fn session_actor(db: &Connection, project: &str, token: &str, role: &str) -> Result<String> {
+    authorize(db, project, token)?;
+    if role == "personal" && token.is_empty() { return Ok("Personal".into()); }
+    let active = sessions()?;
+    let session = active.get(token).ok_or("Sign in to this project")?;
+    if session.guest { return Ok(format!("guest:{}", session.account)); }
+    Ok(session.account.clone())
+}
+
+pub(crate) fn audit_denial(db: &Connection, token: &str, action: &str, channel: crate::rbac::Channel, reason: &str) {
+    // Exclude free-form input and command errors from the audit record.
+    let message = if reason.starts_with("Session") || reason.starts_with("Sign in") {
+        "Invalid, expired or revoked session"
+    } else if reason.contains("member") {
+        "Project membership required"
+    } else {
+        "Role, channel or workflow did not allow the action"
+    };
+    let _ = audit_action(db, token, action, channel, false, message);
+}
+
+pub(crate) fn audit_action(db: &Connection, token: &str, action: &str, channel: crate::rbac::Channel, allowed: bool, reason: &str) -> Result<()> {
+    let session = sessions()?.get(token).cloned()
+        .filter(|session| session.web == (channel == crate::rbac::Channel::Host));
+    let project = project_identity(db).ok();
+    accounts::audit(db, project.as_deref(), session.as_ref().map(|s| s.account.as_str()),
+        session.as_ref().map(|s| s.username.as_str()), action, channel.as_str(), allowed, reason, "")
+}
+
+pub(crate) fn audit_entries(db: &Connection) -> Result<Value> {
+    let mut stmt = db.prepare(
+        "SELECT at,account,action,channel,result,reason FROM acct.audit WHERE project=? ORDER BY id DESC LIMIT 200"
+    ).map_err(sql)?;
+    let items = stmt.query_map([project_identity(db)?], |row| Ok(json!({
+        "at":row.get::<_,i64>(0)?, "account":row.get::<_,Option<String>>(1)?,
+        "action":row.get::<_,String>(2)?, "channel":row.get::<_,String>(3)?,
+        "result":row.get::<_,String>(4)?, "reason":row.get::<_,Option<String>>(5)?
+    }))).map_err(sql)?.collect::<rusqlite::Result<Vec<_>>>().map_err(sql)?;
+    Ok(json!(items))
+}
+
 
 pub(crate) fn accounts(db: &mut Connection, role: &str, op: &str, input: &Value) -> Result<Value> {
-    if role != "lead" {
-        return Err("Only the QA lead can manage accounts".into());
+    if !matches!(role, "lead" | "owner") {
+        return Err("Only the QA Lead can manage access".into());
     }
-    let tx = db.transaction().map_err(sql)?;
-    if op != "accounts" {
-        let name = username(input)?;
-        if matches!(name.as_str(), "lead" | "tester") {
-            return Err("Reserved account name".into());
+    let project = project_identity(db)?;
+    let target = || -> Result<String> {
+        crate::domain::field(input, "username")
+            .map(|name| name.to_ascii_lowercase())
+            .map_err(|_| "Enter a username".into())
+    };
+    match op {
+        "accounts" => {}
+        "access" => return access(db, "", crate::rbac::Channel::Desktop),
+        "add_account" => {
+            accounts::add_account(
+                db,
+                &project,
+                &crate::domain::field(input, "username")?,
+                crate::domain::field(input, "password")?,
+                &crate::domain::field(input, "role")?,
+            )?;
         }
-        match op {
-            "add_account" => {
-                let access = field(input, "role")?;
-                if !matches!(access, "tester" | "developer" | "viewer") {
-                    return Err("Invalid team role".into());
-                }
-                let key = format!("{access}:{name}");
-                let hash = hashed(password(input, "password")?)?;
-                let count=tx.execute("INSERT INTO users(role,hash) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM users WHERE substr(role,instr(role,':')+1)=? COLLATE NOCASE)",params![key,hash,name]).map_err(sql)?;
-                if count != 1 {
-                    return Err("Username already exists".into());
-                }
-                log(&tx, role, op, &key)?;
+        "add_member" => {
+            let name = target()?;
+            let expected = input["role"].as_str();
+            accounts::add_membership(db, &project, &name, expected)?;
+        }
+        "set_role" => {
+            if role != "owner" { return Err("Changing a role across projects requires the installation owner".into()); }
+            let name = target()?;
+            let account = accounts::find_account(db, &name)?.ok_or("Unknown account")?;
+            accounts::set_role(
+                db,
+                &project,
+                &account.id,
+                &crate::domain::field(input, "role")?,
+            )?;
+        }
+        "remove_account" | "remove_member" => {
+            let name = target()?;
+            let account = accounts::find_account(db, &name)?.ok_or("Unknown account")?;
+            accounts::remove_member(db, &project, &account.id)?;
+        }
+        "delegate_lead" => {
+            let name = target()?;
+            let account = accounts::find_account(db, &name)?.ok_or("Unknown account")?;
+            let minutes = input["minutes"]
+                .as_i64()
+                .ok_or("Choose a delegation period")?;
+            accounts::delegate_lead(db, &project, &account.id, minutes)?;
+        }
+        "clear_delegation" => {
+            let name = target()?;
+            let account = accounts::find_account(db, &name)?.ok_or("Unknown account")?;
+            accounts::clear_delegation(db, &project, &account.id)?;
+        }
+        _ => return Err("Unknown access operation".into()),
+    }
+    log(db, role, op, "")?;
+    accounts::list_members(db, &project)
+}
+
+const LABELS: [(&str, &str); 40] = [
+    ("read", "View project data"),
+    ("version", "Check workspace version"),
+    ("requirement", "Edit requirements"),
+    ("requirements_bulk", "Bulk edit requirements"),
+    ("requirements_import", "Import requirements"),
+    ("case", "Edit test cases"),
+    ("case_batch", "Bulk edit test cases"),
+    ("manual", "Record manual results"),
+    ("transition", "Move a defect"),
+    ("approve", "Approve a baseline"),
+    ("ready", "Confirm readiness"),
+    ("sign", "Sign a release"),
+    ("restore", "Restore a snapshot"),
+    ("backup", "Back up the workspace"),
+    ("risk_accept", "Accept a risk"),
+    ("assurance", "Review assurance evidence"),
+    ("assurance_approve", "Approve assurance"),
+    ("mcp_issue", "Issue an MCP token"),
+    ("mcp_revoke", "Revoke an MCP token"),
+    ("run", "Start a test run"),
+    ("cancel", "Cancel a test run"),
+    ("run_create", "Plan a test run"),
+    ("repositories", "Link repositories"),
+    ("host_start", "Start the host"),
+    ("invite_create", "Create an invitation"),
+    ("add_account", "Create accounts"),
+    ("add_member", "Add project members"),
+    ("set_role", "Change roles"),
+    ("remove_member", "Remove members"),
+    ("delegate_lead", "Delegate QA Lead"),
+    ("owner_enroll", "Enroll the installation owner"),
+    ("audit", "Read the audit trail"),
+    ("export", "Export reports"),
+    ("download_attachment", "Download attachments"),
+    ("download_source_report", "Download source reports"),
+    ("download_report_artifact", "Download report artifacts"),
+    ("export_evidence_bundle", "Export evidence"),
+    ("change_password", "Change your password"),
+    ("access", "View your access"),
+    ("logout", "Sign out"),
+];
+
+fn label(action: &str) -> &str {
+    LABELS
+        .iter()
+        .find(|(key, _)| *key == action)
+        .map(|(_, label)| *label)
+        .unwrap_or(action)
+}
+
+/// Effective grants for the current session, resolved by the backend matrix.
+/// The UI never derives capabilities from the role name itself.
+pub(crate) fn access(db: &Connection, token: &str, channel: crate::rbac::Channel) -> Result<Value> {
+    let project = project_identity(db)?;
+    if token.is_empty() && !team(db, &project)? {
+        return Ok(json!({
+            "username": "Personal",
+            "roles": ["personal"],
+            "project": project,
+            "channel": channel.as_str(),
+            "delegatedUntil": null,
+            "permissions": crate::rbac::capabilities(crate::rbac::PERSONAL, channel)
+                .into_iter().map(|action| json!({"action":action,"label":label(action),"allowed":true}))
+                .collect::<Vec<_>>()
+        }));
+    }
+    let session = sessions()?.get(token).cloned();
+    let authority = if channel == crate::rbac::Channel::Host {
+        let directory = super::storage::data_dir(db)?.parent().ok_or("Invalid project folder")?;
+        format!("host:{}:{project}", directory.display())
+    } else { project.clone() };
+    let role = authorize(db, &authority, token)?;
+    let (username, delegated) = match &session {
+        Some(session) if !session.guest => {
+            let account = accounts::account_by_id(db, session.account.trim_start_matches("g:"))?
+                .ok_or("Session ended. Sign in again.")?;
+            let until = accounts::membership(db, &account, &project)?
+                .and_then(|grant| grant.until);
+            (account.username, until)
+        }
+        Some(session) => (session.username.clone(), None),
+        None => ("Personal".into(), None),
+    };
+    let actor_role = if delegated.is_some() { "delegated_lead" } else { role.as_str() };
+    let state = super::live(db)?;
+    let signed = state["signoff"].as_str().is_some_and(|signoff| !signoff.is_empty());
+    let approved = state["approved"] == true;
+    let permissions = crate::rbac::actions().iter().copied()
+        .map(|action| {
+            let reason = if session.as_ref().is_some_and(|session| session.selected_role.is_some())
+                && matches!(action, "mcp_issue" | "ci_issue") {
+                Some("Switch to Installation owner to issue an account token".into())
+            } else {
+                crate::rbac::require_state(actor_role, action, channel, signed, approved).err()
+            };
+            let allowed = reason.is_none();
+            let mut row = json!({
+                "action": action,
+                "label": label(action),
+                "allowed": allowed
+            });
+            if let Some(reason) = reason {
+                row["reason"] = json!(reason);
             }
-            "remove_account" => {
-                if tx.execute("DELETE FROM users WHERE role NOT LIKE 'lead:%' AND instr(role,':')>0 AND substr(role,instr(role,':')+1)=? COLLATE NOCASE",[&name]).map_err(sql)?!=1{return Err("Unknown account".into());}
-                log(&tx, role, op, &name)?;
-            }
-            _ => return Err("Unknown account operation".into()),
-        }
-    }
-    let mut list = vec![];
-    {
-        let mut stmt = tx
-            .prepare("SELECT role FROM users ORDER BY role")
-            .map_err(sql)?;
-        for entry in stmt.query_map([], |r| r.get::<_, String>(0)).map_err(sql)? {
-            let key = entry.map_err(sql)?;
-            let (access, name) = key.split_once(':').unwrap_or((&key, &key));
-            list.push(json!({"username":name,"role":access,"builtin":access=="lead" || !key.contains(':')}));
-        }
-    }
-    tx.commit().map_err(sql)?;
-    Ok(json!(list))
+            row
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({
+        "username": username,
+        "roles": crate::rbac::role_set(&role),
+        "project": project,
+        "channel": channel.as_str(),
+        "delegatedUntil": delegated,
+        "permissions": permissions
+    }))
 }
 
 pub(crate) fn login(
@@ -125,100 +376,161 @@ pub(crate) fn login(
     input: &Value,
     setup: bool,
 ) -> Result<Value> {
-    let pass = password(input, "password")?;
-    let (account, hash) = if setup {
-        let lead = password(input, "lead")?;
-        let role = field(input, "role")?;
-        if lead == pass || !matches!(role, "tester" | "lead") {
-            return Err("Choose distinct tester and lead passwords".into());
+    let identity = project_identity(db)?;
+    if setup {
+        let lead = crate::domain::field(input, "lead")?;
+        let pass = crate::domain::field(input, "password")?;
+        let role = crate::domain::field(input, "role")?;
+        if !matches!(role, "lead" | "tester") {
+            return Err("Choose tester or lead".into());
         }
-        let lead_hash = hashed(lead)?;
-        let tester_hash = hashed(pass)?;
-        let tx = db.transaction().map_err(sql)?;
-        if super::configured(&tx)? == true {
-            return Err("Project already configured".into());
-        }
-        tx.execute(
-            "INSERT INTO users VALUES ('tester',?),('lead',?)",
-            params![tester_hash, lead_hash],
-        )
-        .map_err(sql)?;
-        tx.execute_batch("DROP TABLE IF EXISTS mcp_grants")
-            .map_err(sql)?;
-        log(&tx, "personal", "setup", "Enabled team access")?;
-        tx.commit().map_err(sql)?;
-        (
-            role.to_owned(),
-            if role == "lead" {
-                lead_hash
-            } else {
-                tester_hash
-            },
-        )
-    } else {
-        let name = if input.get("username").is_some() {
-            username(input)?
+        let account = accounts::seed_team(db, &identity, "lead", lead, pass)?;
+        let account = if role == "lead" {
+            account
         } else {
-            field(input, "role")?.to_owned()
+            accounts::find_account(db, "tester")?.ok_or("Tester account was not created")?
         };
-        let (key, hash): (String, String) = db
-            .query_row(
-                "SELECT role,hash FROM users WHERE substr(role,instr(role,':')+1)=? COLLATE NOCASE",
-                [name],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(|_| "Invalid login")?;
-        if Argon2::default()
-            .verify_password(
-                pass.as_bytes(),
-                &PasswordHash::new(&hash).map_err(|_| "Invalid account")?,
-            )
-            .is_err()
-        {
-            log(db, "anonymous", "denied", "Invalid login")?;
-            return Err("Invalid login".into());
-        }
-        (key, hash)
-    };
-    let (role, name) = account.split_once(':').unwrap_or((&account, &account));
-    if !matches!(role, "lead" | "tester" | "developer" | "viewer") {
-        return Err("Invalid account".into());
+        accounts::audit(
+            db,
+            Some(&identity),
+            Some(&account.id),
+            Some(&account.username),
+            "setup",
+            "desktop",
+            true,
+            "",
+            "team",
+        )?;
+        return finish_session(db, project, account, &role);
     }
-    if !setup && input["personal"] == true {
-        if role != "lead" {
-            return Err("Only the QA lead can remove project passwords".into());
+    let (name, email_only) = if let Some(identifier) = input["username"].as_str() {
+        if identifier.contains('@') {
+            let address = accounts::identity::email(identifier).map_err(|_| "Invalid login")?;
+            let name = accounts::identity::username_for_email(db, &address)?
+                .ok_or("Invalid login")?;
+            (name, true)
+        } else {
+            (accounts::username(&json!({"username":identifier.trim()}))?, false)
         }
-        let tx = db.transaction().map_err(sql)?;
-        if tx
-            .execute(
+    } else {
+        (crate::domain::field(input, "role")?.to_ascii_lowercase(), false)
+    };
+    let pass = crate::domain::field(input, "password")?;
+    let migrated = match accounts::authenticate(db, &name, pass) {
+        Ok(account) => account,
+        Err(_) if email_only => return Err("Invalid login".into()),
+        Err(_) => {
+            let Some((key, hash)) = legacy_hash(db, &name)? else {
+                log(db, "anonymous", "denied", "Invalid login")?;
+                accounts::audit(db, Some(&identity), None, Some(&name), "login", "desktop", false, "Invalid login", "")?;
+                return Err("Invalid login".into());
+            };
+            if Argon2::default()
+                .verify_password(pass.as_bytes(), &PasswordHash::new(&hash).map_err(|_| "Invalid login")?)
+                .is_err()
+            {
+                log(db, "anonymous", "denied", "Invalid login")?;
+                accounts::audit(db, Some(&identity), None, Some(&name), "login", "desktop", false, "Invalid login", "")?;
+                return Err("Invalid login".into());
+            }
+            let role = legacy_role(&key);
+            if !crate::rbac::valid_role(role) {
+                return Err("Invalid account".into());
+            }
+            let account = accounts::import_legacy(db, &identity, &name, &hash, role)?;
+            db.execute(
                 "DELETE FROM users WHERE role=? AND hash=?",
-                params![account, hash],
+                params![key, hash],
             )
-            .map_err(sql)?
-            != 1
-        {
-            return Err("Sign in again".into());
-        }
-        tx.execute("DELETE FROM users", []).map_err(sql)?;
-        tx.execute_batch("DROP TABLE IF EXISTS mcp_grants; DROP TABLE IF EXISTS guest_passkeys; DROP TABLE IF EXISTS guest_members; DROP TABLE IF EXISTS guest_invites;")
             .map_err(sql)?;
-        log(&tx, role, "personal", "Removed project passwords")?;
+            accounts::audit(db, Some(&identity), Some(&account.id), Some(&name), "legacy_import", "desktop", true, "", role)?;
+            account
+        }
+    };
+    let membership = accounts::membership(db, &migrated, &identity)?
+        .ok_or("This account is not a member of this project")?;
+    if input["personal"] == true {
+        if membership.temporary || membership.role != "lead" || accounts::owner_exists(db)? {
+            return Err("Personal conversion requires a permanent QA Lead on a standalone project".into());
+        }
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(sql)?;
+        tx.execute("UPDATE acct.accounts SET version=version+1 WHERE id IN (SELECT account_id FROM acct.memberships WHERE project=?)", [&identity]).map_err(sql)?;
+        tx.execute("DELETE FROM acct.memberships WHERE project=?", [&identity]).map_err(sql)?;
+        tx.execute("DELETE FROM acct.projects WHERE project=?", [&identity]).map_err(sql)?;
+        tx.execute("DELETE FROM users", []).map_err(sql)?;
+        tx.execute_batch("DROP TABLE IF EXISTS mcp_grants; DROP TABLE IF EXISTS guest_passkeys; DROP TABLE IF EXISTS guest_members; DROP TABLE IF EXISTS guest_invites;").map_err(sql)?;
+        log(&tx, &migrated.username, "personal", "Removed team access")?;
         tx.commit().map_err(sql)?;
         return Ok(json!({"token":"","role":"personal"}));
     }
-    log(db, role, "login", name)?;
+    accounts::audit(db, Some(&identity), Some(&migrated.id), Some(&migrated.username), "login", "desktop", true, "", &membership.role)?;
+    finish_session(db, project, migrated, &membership.role)
+}
+
+fn finish_session(
+    db: &Connection,
+    project: &str,
+    account: Account,
+    role: &str,
+) -> Result<Value> {
+    log(db, role, "login", &account.username)?;
     let token = SaltString::generate(&mut OsRng).to_string();
-    let result = json!({"token":token,"role":role,"username":name});
-    SESSIONS.lock().map_err(|_| "Session unavailable")?.insert(
-        token,
+    sessions()?.insert(
+        token.clone(),
         Session {
             guest: false,
-            project: project.into(),
-            account,
-            hash,
+            web: project.starts_with("host:"),
+            expires: chrono::Utc::now().timestamp() + accounts::SESSION_SECONDS,
+            project: project.to_owned(),
+            account: format!("g:{}", account.id),
+            username: account.username.clone(),
+            version: account.version,
+            selected_role: None,
+            hash: String::new(),
         },
     );
-    Ok(result)
+    Ok(json!({"token":token,"role":role,"username":account.username,"roles":crate::rbac::role_set(role)}))
+}
+
+/// Sign in again with the same installation account. Sessions are global, so
+/// changing projects never requires a second login.
+pub(crate) fn resume(db: &Connection, project: &str, token: &str) -> Result<Value> {
+    let role = authorize(db, project, token)?;
+    let session = sessions()?
+        .get(token)
+        .cloned()
+        .ok_or("Session ended. Sign in again.")?;
+    let roles = if session.selected_role.is_some() {
+        crate::rbac::role_set("owner")
+    } else {
+        crate::rbac::role_set(&role)
+    };
+    Ok(json!({
+        "token": token, "role": role, "username": session.username, "roles": roles, "guest": session.guest
+    }))
+}
+
+pub(crate) fn switch_role(db: &Connection, project: &str, token: &str, input: &Value) -> Result<Value> {
+    let role = crate::domain::field(input, "role")?;
+    if role != "owner" && !crate::rbac::ROLES.contains(&role) {
+        return Err("Choose an assigned project role".into());
+    }
+    authorize(db, project, token)?;
+    let session = sessions()?
+        .get(token)
+        .filter(|session| !session.guest)
+        .cloned()
+        .ok_or("Sign in to switch roles")?;
+    let owner = accounts::account_by_id(db, session.account.trim_start_matches("g:"))?
+        .is_some_and(|account| account.owner && account.version == session.version);
+    if !owner {
+        return Err("Your account has one assigned role".into());
+    }
+    sessions()?
+        .get_mut(token)
+        .ok_or("Sign in to switch roles")?
+        .selected_role = (role != "owner").then(|| role.to_owned());
+    resume(db, project, token)
 }
 
 pub(crate) fn change_password(
@@ -227,47 +539,24 @@ pub(crate) fn change_password(
     token: &str,
     input: &Value,
 ) -> Result<Value> {
-    let session = SESSIONS
-        .lock()
-        .map_err(|_| "Session unavailable")?
+    let session = sessions()?
         .get(token)
-        .filter(|s| s.project == project)
+        .filter(|session| !session.guest)
         .cloned()
         .ok_or("Sign in to this project")?;
-    let current = password(input, "currentPassword")?;
-    let new = password(input, "password")?;
-    Argon2::default()
-        .verify_password(
-            current.as_bytes(),
-            &PasswordHash::new(&session.hash).map_err(|_| "Invalid account")?,
-        )
-        .map_err(|_| "Incorrect current password")?;
-    if current == new {
-        return Err("Choose a different password".into());
-    }
-    let replacement = hashed(new)?;
-    let tx = db.transaction().map_err(sql)?;
-    // A concurrent reset or removal must invalidate this request too.
-    if tx
-        .execute(
-            "UPDATE users SET hash=? WHERE role=? AND hash=?",
-            params![replacement, session.account, session.hash],
-        )
-        .map_err(sql)?
-        != 1
-    {
-        return Err("Sign in again".into());
-    }
-    log(&tx, &session.account, "change_password", "")?;
-    tx.commit().map_err(sql)?;
+    authorize(db, project, token)?;
+    let current = crate::domain::field(input, "currentPassword")?;
+    let new = crate::domain::field(input, "password")?;
+    let account = accounts::account_by_id(db, session.account.trim_start_matches("g:"))?
+        .ok_or("Sign in again")?;
+    accounts::change_password(db, &account.id, current, new)?;
+    drop_sessions(&session.account);
+    log(db, &session.username, "change_password", "")?;
     Ok(json!(true))
 }
 
 pub(crate) fn logout(token: &str) -> Result<()> {
-    SESSIONS
-        .lock()
-        .map_err(|_| "Session unavailable")?
-        .remove(token);
+    sessions()?.remove(token);
     Ok(())
 }
 
@@ -277,7 +566,27 @@ fn grant_fingerprint(db: &Connection, secret: &str) -> Result<String> {
         .path()
         .filter(|p| !p.is_empty())
         .ok_or("MCP requires a local database")?;
-    Ok(digest(&format!("probem-mcp-v2\0{path}\0{secret}")))
+    Ok(digest(&format!("probem-mcp-v3\0{path}\0{secret}")))
+}
+
+const MAX_TOKEN_MINUTES: i64 = 365 * 24 * 60;
+const MAX_TOKEN_SECONDS: i64 = MAX_TOKEN_MINUTES * 60;
+
+fn ensure_grants(tx: &Connection) -> Result<()> {
+    tx.execute(
+        "CREATE TABLE IF NOT EXISTS mcp_grants (
+        account TEXT PRIMARY KEY, credential TEXT NOT NULL, fingerprint TEXT UNIQUE NOT NULL,
+        writable INTEGER NOT NULL, expires INTEGER NOT NULL)",
+        [],
+    )
+    .map_err(sql)?;
+    // Forward migration: earlier builds treated a missing duration as permanent.
+    tx.execute(
+        "UPDATE mcp_grants SET expires=unixepoch() WHERE expires>unixepoch()+?",
+        [MAX_TOKEN_SECONDS],
+    )
+    .map_err(sql)?;
+    Ok(())
 }
 
 pub(crate) fn mcp_grant(
@@ -301,51 +610,60 @@ pub(super) fn grant(
     if http && token.is_empty() {
         return Err("Team login required".into());
     }
+    let identity = project_identity(db)?;
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(sql)?;
     let role = authorize(&tx, project, token)?;
+    if matches!(op, "mcp_issue" | "ci_issue")
+        && sessions()?.get(token).is_some_and(|session| session.selected_role.is_some()) {
+        return Err("Switch to Installation owner to issue an account token".into());
+    }
+    let ci = matches!(op, "ci_issue" | "ci_revoke");
+    if ci && (http || !crate::rbac::is_tester(&role)) {
+        return Err("Only a desktop Tester or QA Lead can manage CI tokens".into());
+    }
+    ensure_grants(&tx)?;
     let mut member_expiry = i64::MAX;
-    let (account, credential) = if !http && role == "personal" {
-        ("personal".to_owned(), String::new())
+    let (account, credential, revoke) = if !http && role == "personal" && token.is_empty() {
+        ("personal".to_owned(), String::new(), "personal".to_owned())
     } else {
-        let sessions = SESSIONS.lock().map_err(|_| "Session unavailable")?;
-        let session = sessions
+        let session = sessions()?
             .get(token)
-            .filter(|s| s.project == project)
+            .filter(|s| !s.guest || http)
+            .cloned()
             .ok_or("Team login required")?;
-        let account = if session.guest {
-            if !http {
-                return Err("Team login required".into());
-            }
+        if session.guest {
             member_expiry = tx
                 .query_row(
                     "SELECT CASE WHEN expires=0 THEN ? ELSE expires END FROM guest_members WHERE id=?",
-                    params![i64::MAX, session.account],
+                    params![i64::MAX, session.account.trim_start_matches("guest:")],
                     |row| row.get(0),
                 )
                 .map_err(sql)?;
-            format!("http:guest:{}", session.account)
-        } else if http {
-            format!("http:user:{}", session.account)
+            let key = format!("http:guest:{}", session.account.trim_start_matches("guest:"));
+            let revoke = key.clone();
+            (key, digest(&session.hash), revoke)
         } else {
-            session.account.clone()
-        };
-        (account, digest(&session.hash))
+            let account_id = session.account.trim_start_matches("g:").to_owned();
+            let account = accounts::account_by_id(&tx, &account_id)?.ok_or("Sign in again")?;
+            if let Some(until) = accounts::membership(&tx, &account, &identity)?.and_then(|membership| membership.until) {
+                member_expiry = until;
+            }
+            let key = format!("{}g:{}:{}", if http { "http:" } else { "" }, account.id, account.version);
+            (key.clone(), digest(&format!("{}:{}", account.id, account.version)), key)
+        }
     };
-    tx.execute(
-        "CREATE TABLE IF NOT EXISTS mcp_grants (
-        account TEXT PRIMARY KEY, credential TEXT NOT NULL, fingerprint TEXT UNIQUE NOT NULL,
-        writable INTEGER NOT NULL, expires INTEGER NOT NULL)",
-        [],
-    )
-    .map_err(sql)?;
+    let (account, revoke) = if ci { (format!("ci:{account}"), format!("ci:{revoke}")) } else { (account, revoke) };
     let result = match op {
-        "mcp_issue" => {
-            let write = input["write"]
-                .as_bool()
-                .ok_or("Choose an MCP access level")?;
-            if write && !matches!(role.as_str(), "personal" | "lead" | "tester" | "developer") {
+        "mcp_issue" | "ci_issue" => {
+            let write = if ci { true } else { input["write"].as_bool().ok_or("Choose an MCP access level")? };
+            if write
+                && !matches!(
+                    role.as_str(),
+                    "personal" | "owner" | "lead" | "tester" | "developer"
+                )
+            {
                 return Err(
                     "MCP write access requires Personal, QA Lead, Tester or Developer".into(),
                 );
@@ -354,27 +672,29 @@ pub(super) fn grant(
                 None => 24 * 60,
                 Some(value) => value
                     .as_i64()
-                    .filter(|m| (1..=365 * 24 * 60).contains(m))
+                    .filter(|m| (1..=MAX_TOKEN_MINUTES).contains(m))
                     .ok_or("Choose a token lifetime between 1 minute and 365 days.")?,
             };
             let mut secret = SaltString::generate(&mut OsRng).to_string();
             let key = if http {
                 secret.insert_str(0, if write { "w_" } else { "r_" });
                 format!("http:{secret}")
+            } else if ci {
+                format!("ci:{secret}")
             } else {
                 secret.clone()
             };
             let expires: i64 = tx.query_row(
                 "INSERT OR REPLACE INTO mcp_grants(account,credential,fingerprint,writable,expires)
-                VALUES(?,?,?,?,min(unixepoch()+?,?)) RETURNING expires",
+                VALUES(?,?,?,?,min(unixepoch()+?,?6)) RETURNING expires",
                 params![account, credential, grant_fingerprint(&tx, &key)?, write, minutes * 60, member_expiry],
                 |row| row.get(0),
             )
             .map_err(sql)?;
-            json!({"token":secret,"expiresAt":expires})
+            json!({"token":secret,"expiresAt":(expires != i64::MAX).then_some(expires)})
         }
-        "mcp_revoke" => {
-            tx.execute("DELETE FROM mcp_grants WHERE account=?", [&account])
+        "mcp_revoke" | "ci_revoke" => {
+            tx.execute("DELETE FROM mcp_grants WHERE account=?", [&revoke])
                 .map_err(sql)?;
             Value::Null
         }
@@ -394,59 +714,124 @@ pub(super) fn grant(
             ""
         },
     )?;
+    accounts::audit(
+        &tx,
+        Some(&identity),
+        None,
+        Some(&account),
+        op,
+        if http { "web" } else { "desktop" },
+        true,
+        "",
+        if input["write"] == true { "write" } else { "read-only" },
+    )?;
     tx.commit().map_err(sql)?;
     Ok(result)
 }
 
+/// Validate a grant against the live installation account and project
+/// membership. Role changes, revocations, password changes and expiry all
+/// invalidate access before any side effect.
 pub(crate) fn mcp_access(db: &Connection, token: Option<&str>, write: bool) -> Result<String> {
+    if token.is_some_and(|value| value.starts_with("ci:")) { return Err("Use an MCP token".into()); }
+    scoped_access(db, token, write)
+}
+pub(crate) fn ci_access(db: &Connection, token: &str) -> Result<String> {
+    if !token.starts_with("ci:") { return Err("Use a CI import token".into()); }
+    scoped_access(db, Some(token), true)
+}
+fn scoped_access(db: &Connection, token: Option<&str>, write: bool) -> Result<String> {
     let token = token
         .filter(|v| !v.trim().is_empty())
         .ok_or("Set PROBEM_MCP_TOKEN for this project")?;
     let fingerprint = grant_fingerprint(db, token)?;
     let denied = "Invalid, expired, revoked or insufficient MCP grant";
     let http = token.starts_with("http:");
-    if !http && super::configured(db)? == false {
-        db.query_row("SELECT 1 FROM mcp_grants WHERE account='personal' AND fingerprint=? AND expires>unixepoch() AND writable>=?",params![fingerprint,write],|_|Ok(())).map_err(|_|denied)?;
+    let ci = token.starts_with("ci:");
+    let personal = !team(db, &project_identity(db)?)?;
+    if !http && personal {
+        db.query_row(
+            "SELECT 1 FROM mcp_grants WHERE account=? AND fingerprint=? AND expires>unixepoch() AND expires<=unixepoch()+? AND writable>=?",
+            params![if ci { "ci:personal" } else { "personal" }, fingerprint, MAX_TOKEN_SECONDS, write],
+            |_| Ok(()),
+        )
+        .map_err(|_| denied)?;
         return Ok("personal".into());
     }
     let (account, credential): (String, String) = db
         .query_row(
             "SELECT account,credential FROM mcp_grants
-             WHERE fingerprint=? AND expires>unixepoch() AND writable>=?",
-            params![fingerprint, write],
+             WHERE fingerprint=? AND expires>unixepoch() AND expires<=unixepoch()+? AND writable>=?",
+            params![fingerprint, MAX_TOKEN_SECONDS, write],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(|_| denied)?;
-    let (account, hash): (String, String) = if let Some(id) = account.strip_prefix("http:guest:").filter(|_| http) {
-        db.query_row(
-            "SELECT role,credential FROM guest_members WHERE id=? AND (expires=0 OR expires>unixepoch())",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
+    let (project, role) = if let Some(id) = account
+        .strip_prefix("http:guest:")
+        .filter(|_| http)
+    {
+        let (role, key): (String, String) = db
+            .query_row(
+                "SELECT role,credential FROM guest_members WHERE id=? AND (expires=0 OR expires>unixepoch())",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|_| denied)?;
+        if digest(&key) != credential {
+            return Err(denied.into());
+        }
+        (String::new(), role)
     } else {
-        let user = if http { account.strip_prefix("http:user:").ok_or(denied)? } else { &account };
-        db.query_row(
-            "SELECT role,hash FROM users WHERE role=?",
-            [user],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-    }.map_err(|_| denied)?;
-    if digest(&hash) != credential {
-        return Err(denied.into());
-    }
-    match account.split(':').next() {
-        Some(role @ ("lead" | "tester" | "developer")) => Ok(role.to_owned()),
-        Some("viewer") if !write => Ok("viewer".into()),
+        let grant_account = if http { account.strip_prefix("http:").ok_or(denied)? }
+            else if ci { account.strip_prefix("ci:").ok_or(denied)? }
+            else { &account };
+        let (id, version) = grant_account
+            .strip_prefix("g:")
+            .and_then(|rest| rest.rsplit_once(':'))
+            .ok_or(denied)?;
+        let version: i64 = version.parse().map_err(|_| denied)?;
+        let Some(user) = accounts::account_by_id(db, id)? else {
+            return Err(denied.into());
+        };
+        if user.version != version || digest(&format!("{}:{}", user.id, user.version)) != credential
+        {
+            return Err(denied.into());
+        }
+        let project = project_identity(db)?;
+        let membership = accounts::membership(db, &user, &project)?.ok_or(denied)?;
+        if user.owner {
+            (project, crate::rbac::OWNER.to_owned())
+        } else {
+            // Temporary lead delegation does grant the delegated role.
+            (project, membership.role)
+        }
+    };
+    let _ = project;
+    match role.as_str() {
+        "owner" | "personal" | "lead" | "tester" | "developer" => Ok(role),
+        "viewer" | "pm" if !write => Ok(role),
         _ => Err(denied.into()),
     }
 }
 
 #[test]
-fn mcp_token_duration_is_checked_before_rotation() {
+fn mcp_token_duration_is_bounded_before_rotation() {
     let root = tempfile::tempdir().unwrap();
     crate::projects::seed_test_projects(root.path());
     let mut db = super::open(root.path(), "P1").unwrap();
-    for (minutes, seconds) in [(None, 86400), (Some(1), 60), (Some(525600), 31536000)] {
+    let first = mcp_grant(
+        &mut db,
+        "P1",
+        "",
+        "mcp_issue",
+        &json!({"write":false,"durationMinutes":"permanent"}),
+    );
+    assert!(first.is_err());
+    for (minutes, seconds) in [
+        (None, 86400),
+        (Some(1), 60),
+        (Some(525600), 31536000),
+    ] {
         let mut request = json!({"write":false});
         if let Some(minutes) = minutes {
             request["durationMinutes"] = json!(minutes);
@@ -467,6 +852,7 @@ fn mcp_token_duration_is_checked_before_rotation() {
             json!(525601),
             json!(1.5),
             json!("60"),
+            json!("permanent"),
             Value::Null,
         ] {
             assert!(mcp_grant(
@@ -478,8 +864,89 @@ fn mcp_token_duration_is_checked_before_rotation() {
             )
             .is_err());
         }
-        assert!(mcp_access(&db, grant["token"].as_str(), false).is_ok());
+        let token = grant["token"].as_str();
+        assert!(mcp_access(&db, token, false).is_ok());
     }
+}
+
+#[test]
+fn legacy_permanent_grants_expire_at_validation_and_on_migration() {
+    let root = tempfile::tempdir().unwrap();
+    crate::projects::seed_test_projects(root.path());
+    let mut db = super::open(root.path(), "P1").unwrap();
+    let grant = mcp_grant(&mut db, "P1", "", "mcp_issue", &json!({"write":false})).unwrap();
+    let token = grant["token"].as_str();
+    db.execute("UPDATE mcp_grants SET expires=?", [i64::MAX])
+        .unwrap();
+    assert!(mcp_access(&db, token, false).is_err());
+    db.execute("UPDATE mcp_grants SET expires=unixepoch()+?", [MAX_TOKEN_SECONDS + 1])
+        .unwrap();
+    assert!(mcp_access(&db, token, false).is_err());
+    db.execute("UPDATE mcp_grants SET expires=0", []).unwrap();
+    assert!(mcp_access(&db, token, false).is_err());
+    db.execute("UPDATE mcp_grants SET expires=?", [i64::MAX])
+        .unwrap();
+    ensure_grants(&db).unwrap();
+    let expires: i64 = db
+        .query_row("SELECT expires FROM mcp_grants", [], |r| r.get(0))
+        .unwrap();
+    let now: i64 = db
+        .query_row("SELECT unixepoch()", [], |r| r.get(0))
+        .unwrap();
+    assert!(expires <= now);
+    assert!(mcp_access(&db, token, false).is_err());
+    let fresh = mcp_grant(&mut db, "P1", "", "mcp_issue", &json!({"write":false})).unwrap();
+    assert!(fresh["expiresAt"].as_i64().unwrap() > now);
+    assert!(mcp_access(&db, fresh["token"].as_str(), false).is_ok());
+}
+
+#[test]
+fn pm_grants_are_read_only_for_desktop_and_http() {
+    let root = tempfile::tempdir().unwrap();
+    crate::projects::seed_test_projects(root.path());
+    let mut db = super::open(root.path(), "P1").unwrap();
+    let setup = json!({"role":"lead","lead":"unique-lead-pass","password":"testing-pass"});
+    let lead = login(&mut db, "P1", &setup, true).unwrap();
+    assert_eq!(lead["role"], "lead");
+    let pm = json!({"role":"pm","username":"pm","password":"pm-password"});
+    accounts(&mut db, "lead", "add_account", &pm).unwrap();
+    let session = login(&mut db, "P1", &pm, false).unwrap();
+    assert_eq!(session["role"], "pm");
+    let token = session["token"].as_str().unwrap();
+    let desktop = mcp_grant(
+        &mut db,
+        "P1",
+        token,
+        "mcp_issue",
+        &json!({"write":false,"durationMinutes":60}),
+    )
+    .unwrap();
+    let key = desktop["token"].as_str().unwrap();
+    assert_eq!(mcp_access(&db, Some(key), false).unwrap(), "pm");
+    assert!(mcp_access(&db, Some(key), true).is_err());
+    assert!(mcp_grant(
+        &mut db,
+        "P1",
+        token,
+        "mcp_issue",
+        &json!({"write":true,"durationMinutes":60})
+    )
+    .is_err());
+    let http = grant(
+        &mut db,
+        "P1",
+        token,
+        "mcp_issue",
+        &json!({"write":false,"durationMinutes":60}),
+        true,
+    )
+    .unwrap();
+    let http_key = format!("http:{}", http["token"].as_str().unwrap());
+    assert_eq!(mcp_access(&db, Some(&http_key), false).unwrap(), "pm");
+    assert!(mcp_access(&db, Some(&http_key), true).is_err());
+    accounts(&mut db, "lead", "remove_account", &json!({"username":"pm"})).unwrap();
+    assert!(mcp_access(&db, Some(&http_key), false).is_err());
+    assert!(mcp_access(&db, Some(key), false).is_err());
 }
 
 #[test]
@@ -520,7 +987,7 @@ fn mcp_grants_expire_rotate_and_follow_the_account() {
     assert!(mcp_access(&db, Some(&write), false).is_err());
     let remaining: i64 = db
         .query_row(
-            "SELECT expires-unixepoch() FROM mcp_grants WHERE account='lead'",
+            "SELECT expires-unixepoch() FROM mcp_grants WHERE account LIKE 'g:%'",
             [],
             |r| r.get(0),
         )
@@ -553,4 +1020,33 @@ fn mcp_grants_expire_rotate_and_follow_the_account() {
     )
     .unwrap();
     assert!(mcp_access(&db, Some(&changed), false).is_err());
+}
+
+#[test]
+fn installation_owner_can_switch_roles_without_changing_membership() {
+    let root = tempfile::tempdir().unwrap();
+    crate::projects::seed_test_projects(root.path());
+    let mut first = super::open(root.path(), "P1").unwrap();
+    let second = super::open(root.path(), "P2").unwrap();
+    accounts::enroll_owner(&mut first, "local-owner", "test-password").unwrap();
+    accounts::add_account(&mut first, "P1", "local-viewer", "test-password", "viewer").unwrap();
+    let user = |name| json!({"username":name,"password":"test-password"});
+    let original = login(&mut first, "P1", &user("local-owner"), false).unwrap();
+    let token = original["token"].as_str().unwrap();
+    let viewer = login(&mut first, "P1", &user("local-viewer"), false).unwrap();
+    let viewer_token = viewer["token"].as_str().unwrap();
+
+    assert!(switch_role(&first, "P1", viewer_token, &json!({"role":"lead"})).is_err());
+    assert!(switch_role(&first, "P1", token, &json!({"role":"personal"})).is_err());
+    let selected = switch_role(&first, "P1", token, &json!({"role":"viewer"})).unwrap();
+    assert_eq!(selected["token"], token);
+    assert_eq!(selected["role"], "viewer");
+    assert_eq!(selected["roles"], json!(crate::rbac::ROLES));
+    let role = authorize(&second, "P2", token).unwrap();
+    assert_eq!(role, "viewer");
+    assert!(crate::rbac::require(&role, "sign", crate::rbac::Channel::Desktop).is_err());
+    assert!(mcp_grant(&mut first, "P1", token, "mcp_issue", &json!({"write":false})).is_err());
+    assert_eq!(recovery_role(&second, "P2", token).unwrap(), "viewer");
+    assert_eq!(switch_role(&second, "P2", token, &json!({"role":"owner"})).unwrap()["role"], "owner");
+    assert_eq!(authorize(&first, "P1", token).unwrap(), "owner");
 }

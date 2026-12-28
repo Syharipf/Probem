@@ -162,9 +162,6 @@
 .riskFilters {
   margin-bottom: 15px;
 }
-.riskFilters .reqSearch {
-  min-width: min(165px, 100%);
-}
 .riskItem {
   border-bottom: 1px solid var(--border);
   padding: 12px 0;
@@ -251,3 +248,33 @@
     grid-template-columns: 1fr;
   }
 }
+
+.analysisSignals {
+  display: flex;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.analysisSignals [data-alert="true"], .projectBlockers [data-alert="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.riskScoreGuide, .riskCaseLinks {
+  margin-block: 12px;
+  overflow: auto;
+}
+.riskScoreGuide summary, .riskCaseLinks summary, .questionDiscussion summary, .projectBlockers summary {
+  cursor: pointer;
+}
+.riskScoreGuide table { width: 100%; text-align: left; }
+.riskScoreGuide :is(td, th) { padding: 6px; vertical-align: top; }
+.riskForm .riskCaseOption {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-block: 5px;
+}
+.riskForm .riskCaseOption input[type="checkbox"] { width: auto; }
+.riskForm select { width: 100%; }
+.riskFatal { color: var(--accent); }

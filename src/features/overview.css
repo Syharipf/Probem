@@ -3,13 +3,6 @@
   animation: reveal 180ms var(--ease);
   container-type: inline-size;
 }
-.probemHome {
-  padding: 22px clamp(15px, 2.5vw, 38px);
-}
-.homeIntro,
-.homeActions,
-.resumeList button,
-.ovStats button > div,
 .ovLine,
 .ovLegend,
 .ovLegend div {
@@ -17,78 +10,23 @@
   align-items: center;
   gap: 12px;
 }
-.homeIntro {
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-.probemHome h1 {
-  font-size: 22px;
-  margin: 0;
-}
-.probemHome small,
-.probemHome p {
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 400;
-}
-.probemHome h2 small {
-  margin-left: 8px;
-}
-.resumeList button small {
-  min-width: 52px;
-  text-align: right;
-}
-.homeActions {
-  flex-wrap: wrap;
-}
-.homeActions button {
-  padding: 0 15px;
-  min-height: 33px;
-  font-size: 12px;
-  gap: 10px;
-}
-.homeActions .homeOpen {
-  background: var(--accent);
-  font-weight: 620;
-  color: #241e16;
-}
-.homeActions .homeOpen:hover:enabled {
-  background: #f4d197;
-  color: #161719;
-}
-.resumeList {
-  border-top: 1px solid var(--border);
-  margin-top: 23px;
-  padding-top: 20px;
-}
-.resumeList h2,
 .projectOverview h2 {
   font-size: 15px;
   color: var(--bright);
   margin: 0 0 10px;
   font-weight: 590;
 }
-.resumeList button {
-  width: 100%;
-  padding: 10px 0;
-  gap: 14px;
-}
-.resumeList strong,
 .ovLine strong {
   font-weight: 520;
   color: var(--bright);
 }
-.resumeList span,
-.resumeList svg,
 .ovMeta,
 .projectOverview p,
 .ovLine span,
 .projectOverview summary,
-.ovLine svg,
-.ovStats svg {
+.ovLine svg {
   color: var(--muted);
 }
-.resumeList span,
 .ovLine span {
   margin-left: auto;
   text-align: right;
@@ -98,12 +36,6 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.projectOverview .releaseLink {
-  border: 1px solid #383a40;
-}
-.projectOverview {
-  --ov-gap: clamp(12px, 1.5cqw, 18px);
-}
 .projectOverview .ovCard {
   min-width: 0;
   background: #1e1f23;
@@ -112,64 +44,11 @@
   padding: clamp(14px, 2cqw, 22px);
   overflow-wrap: anywhere;
 }
-.ovStats,
-.firstTest {
-  margin-top: 20px;
-}
-.ovStats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--ov-gap);
-}
-.reqPage .ovStats button {
-  display: grid;
-  text-align: left;
-  align-content: space-between;
-  gap: 8px;
-  justify-content: stretch;
-  white-space: normal;
-}
-.ovStats button:enabled:hover {
-  border-color: #494c54;
-  background: var(--hover);
-}
-.ovStats button:enabled:hover svg {
-  color: var(--accent);
-}
-.ovStats button > div {
-  justify-content: space-between;
-}
-.ovStats strong {
-  font-size: 30px;
-  font-weight: 540;
-  font-variant-numeric: tabular-nums;
-  color: var(--bright);
-}
-.ovStats progress {
-  width: 100%;
-  height: 5px;
-  appearance: none;
-  border-radius: 3px;
-  overflow: hidden;
-  accent-color: var(--accent);
-}
-.ovStats progress::-webkit-progress-bar {
-  background: #35373d;
-}
-.ovStats progress::-webkit-progress-value {
-  background: var(--accent);
-}
 .ovColumns {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
   gap: var(--ov-gap);
   margin-top: var(--ov-gap);
-}
-.ovStack {
-  display: grid;
-  gap: var(--ov-gap);
-  align-content: start;
-  min-width: 0;
 }
 .ovCard > :is(.ovLine, .ovStage, .ovType):last-child {
   border-bottom: 0;
@@ -193,14 +72,6 @@
 .ovLine span {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-.ovColumns details {
-  margin: 12px 0;
-}
-.ovColumns summary {
-  cursor: pointer;
-  font-size: 12px;
-  padding: 6px 4px;
 }
 .ovBar {
   height: 9px;
@@ -247,45 +118,10 @@
   .ovColumns {
     grid-template-columns: 1fr;
   }
-
-  .ovStats svg {
-    display: none;
-  }
-}
-@container (max-width:480px) {
-  .ovStats {
-    grid-template-columns: 1fr;
-  }
-  .ovStats button > div {
-    font-size: 13px;
-  }
-  .ovStats strong {
-    font-size: 22px;
-  }
-  .resumeList strong {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-.resumeProject {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.resumeProject > button:first-child {
-  min-width: 0;
-  flex: 1;
-}
-.resumeProject button.icon {
-  width: 32px;
 }
 .ovSection {
   margin-top: var(--ov-gap);
   font-variant-numeric: tabular-nums;
-}
-.ovColumns details.ovStage {
-  margin: 0;
-  border-bottom: 1px solid var(--border);
 }
 .reqPage .ovStage summary {
   list-style: none;
@@ -441,5 +277,1089 @@
   }
   .ovSection .ovLine {
     flex-wrap: wrap;
+  }
+}
+
+/* Workspace landing */
+.probemHome {
+  --ov-gap: clamp(12px, 1.4cqw, 16px);
+  padding: clamp(20px, 3vw, 32px) clamp(15px, 2.5vw, 38px)
+    clamp(26px, 4vw, 42px);
+  color: var(--text);
+}
+.probemHome .homeHero {
+  max-width: 720px;
+}
+.probemHome .homeKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.probemHome .homeKicker svg {
+  width: 14px;
+  height: 14px;
+}
+.probemHome .homeHero h1 {
+  margin: 7px 0 0;
+  font-size: clamp(26px, 3.2cqw, 34px);
+  line-height: 1.12;
+  letter-spacing: -0.8px;
+  font-weight: 650;
+  color: var(--bright);
+  overflow-wrap: anywhere;
+}
+.probemHome .homeHero p {
+  margin: 9px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: 56ch;
+}
+.probemHome .homeActions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 20px;
+}
+.probemHome .homeAction {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 11px 14px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid #2e3036;
+  border-radius: 10px;
+  background: #1e1f23;
+  color: var(--text);
+}
+.probemHome .homeAction:hover:enabled {
+  border-color: #4b4437;
+  background: #23242a;
+}
+.probemHome .homeAction > svg {
+  width: 15px;
+  height: 15px;
+  color: #7d818a;
+}
+.probemHome .homeAction:hover:enabled > svg {
+  color: var(--accent);
+}
+.probemHome .homeActionIcon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #242019;
+  color: var(--accent);
+  flex: none;
+}
+.probemHome .homeActionIcon svg {
+  width: 16px;
+  height: 16px;
+}
+.probemHome .homeActionCopy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+}
+.probemHome .homeActionCopy strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--bright);
+  overflow-wrap: anywhere;
+}
+.probemHome .homeActionCopy small {
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.probemHome .homeActions .homeOpen {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #241e16;
+}
+.probemHome .homeActions .homeOpen:hover:enabled {
+  background: #f4d197;
+  border-color: #f4d197;
+  color: #161719;
+}
+.probemHome .homeActions .homeOpen .homeActionIcon {
+  background: #241e16;
+  color: var(--accent);
+}
+.probemHome .homeActions .homeOpen .homeActionCopy strong {
+  color: #241e16;
+}
+.probemHome .homeActions .homeOpen .homeActionCopy small {
+  color: #5a4930;
+}
+.probemHome .homeActions .homeOpen > svg {
+  color: #3a2f20;
+}
+.probemHome .homeProjects {
+  margin-top: 26px;
+}
+.probemHome .homeSectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+.probemHome .homeSectionHead h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bright);
+}
+.probemHome .homeSectionHead small {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.probemHome .homeProjectList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 8px;
+}
+.probemHome .resumeProject {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: #1d1e22;
+  border: 1px solid #2c2e34;
+  border-radius: 10px;
+}
+.probemHome .resumeProject:hover,
+.probemHome .resumeProject:focus-within {
+  border-color: #413c31;
+  background: #202126;
+}
+.probemHome .resumeProject > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  white-space: normal;
+  border-radius: 0;
+}
+.probemHome .resumeProject > button:first-child:hover {
+  background: #23242a;
+}
+.probemHome .resumeProject > button:first-child > svg {
+  width: 15px;
+  height: 15px;
+  color: #7d818a;
+}
+.probemHome .resumeProject > button:first-child:hover > svg {
+  color: var(--accent);
+}
+.probemHome .projectMark {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #24252a;
+  color: var(--muted);
+  flex: none;
+}
+.probemHome .projectMark[data-open="true"] {
+  background: #242019;
+  color: var(--accent);
+}
+.probemHome .projectMark svg {
+  width: 15px;
+  height: 15px;
+}
+.probemHome .resumeProjectCopy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+}
+.probemHome .resumeProjectCopy strong {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--bright);
+  overflow-wrap: anywhere;
+}
+.probemHome .resumeProjectCopy > span {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  margin-left: 0;
+  text-align: left;
+}
+.probemHome .projectState {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.probemHome .resumeProject[data-open="true"] .projectState {
+  color: var(--accent);
+}
+.probemHome .resumeProject .closeProject {
+  width: 38px;
+  min-height: 0;
+  align-self: stretch;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #2a2c32;
+  border-radius: 0;
+  color: var(--muted);
+}
+.probemHome .homeEmpty {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 16px 18px;
+  background: #1b1c20;
+  border: 1px solid #2b2d33;
+  border-radius: 10px;
+}
+.probemHome .homeEmptyIcon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #242019;
+  border: 1px solid #4a3d28;
+  color: var(--accent);
+}
+.probemHome .homeEmptyIcon svg {
+  width: 17px;
+  height: 17px;
+}
+.probemHome .homeEmpty h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bright);
+}
+.probemHome .homeEmpty p {
+  margin: 0;
+  max-width: 70ch;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* Active project overview */
+.projectOverview {
+  --ov-gap: clamp(12px, 1.4cqw, 16px);
+  padding-bottom: clamp(28px, 4vw, 44px);
+}
+.projectOverview .ovHero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: clamp(16px, 2cqw, 22px) clamp(16px, 2.2cqw, 24px);
+  background: #1c1d21;
+  border: 1px solid #2c2e34;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.projectOverview .ovHeroMain {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.projectOverview .ovKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.projectOverview .ovKicker svg {
+  width: 14px;
+  height: 14px;
+}
+.projectOverview .ovHero h1 {
+  margin: 7px 0 0;
+  font-size: clamp(22px, 2.5cqw, 30px);
+  line-height: 1.16;
+  letter-spacing: -0.6px;
+  font-weight: 650;
+  color: var(--bright);
+  overflow-wrap: anywhere;
+}
+.projectOverview .ovMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.projectOverview .ovMeta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid #2c2e34;
+  border-radius: 5px;
+  background: #18191c;
+  color: #a6aab3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.projectOverview .ovMeta > .ovMetaFlag {
+  border-color: #3b3528;
+  background: #211e18;
+  color: #d2b27d;
+}
+.projectOverview .ovMeta svg {
+  width: 12px;
+  height: 12px;
+}
+.projectOverview .ovHeroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.projectOverview .ovDownload {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 13px;
+  white-space: normal;
+  border: 1px solid #35373e;
+  background: #222328;
+  color: var(--bright);
+}
+.projectOverview .ovDownload:hover:enabled {
+  border-color: #4d5059;
+  background: #282a30;
+}
+.projectOverview .ovDownload svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.projectOverview .ovDownload:hover:enabled svg {
+  color: var(--accent);
+}
+.projectOverview .ovRelease {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 7px 10px 7px 12px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid #3a3d45;
+  border-radius: 9px;
+  background: #222328;
+  color: var(--text);
+}
+.projectOverview .ovRelease > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.25;
+  white-space: normal;
+  overflow: visible;
+}
+.projectOverview .ovRelease small {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.projectOverview .ovRelease strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bright);
+  overflow-wrap: anywhere;
+}
+.projectOverview .ovRelease > svg:first-child {
+  width: 17px;
+  height: 17px;
+  color: #a6aab3;
+}
+.projectOverview .ovRelease > svg:last-child {
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  color: var(--muted);
+}
+.projectOverview .ovRelease:hover:enabled {
+  border-color: #50535c;
+  background: #282a30;
+}
+.projectOverview .ovRelease[data-state="signed"] {
+  border-color: #5c4b2f;
+  background: #221f19;
+}
+.projectOverview .ovRelease[data-state="signed"] > svg:first-child {
+  color: var(--accent);
+}
+.projectOverview .ovRelease[data-state="signed"] strong {
+  color: var(--accent);
+}
+.projectOverview .ovRelease[data-state="hold"] {
+  border-color: #5a3d33;
+  background: #221b19;
+}
+.projectOverview .ovRelease[data-state="hold"] > svg:first-child {
+  color: #e2a58c;
+}
+.projectOverview .ovRelease[data-state="pending"] > svg:first-child {
+  color: #a6aab3;
+}
+.projectOverview .ovViewer {
+  margin-top: var(--ov-gap);
+}
+.projectOverview .ovViewer .progressOverview {
+  padding: 14px clamp(14px, 1.8cqw, 18px);
+  background: #1e1f23;
+  border: 1px solid #2f3137;
+  border-radius: 10px;
+}
+.projectOverview .ovTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: var(--ov-gap);
+  margin-top: var(--ov-gap);
+}
+.projectOverview .ovTile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon label arrow"
+    "value value value"
+    "bar bar bar";
+  align-items: center;
+  gap: 7px 9px;
+  min-width: 0;
+  padding: 13px 14px 12px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid #2f3137;
+  border-radius: 10px;
+  background: #1e1f23;
+  color: var(--text);
+}
+.projectOverview .ovTile:hover:enabled {
+  border-color: #4b4437;
+  background: #222328;
+}
+.projectOverview .ovTileIcon {
+  grid-area: icon;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #242019;
+  color: var(--accent);
+}
+.projectOverview .ovTileIcon svg {
+  width: 15px;
+  height: 15px;
+}
+.projectOverview .ovTileLabel {
+  grid-area: label;
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  color: #b6bac3;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.projectOverview .ovTileArrow {
+  grid-area: arrow;
+  width: 14px;
+  height: 14px;
+  color: #6f737c;
+}
+.projectOverview .ovTile:hover:enabled .ovTileArrow {
+  color: var(--accent);
+}
+.projectOverview .ovTile strong {
+  grid-area: value;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--bright);
+  white-space: nowrap;
+}
+.projectOverview .ovTile strong small {
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.projectOverview .ovTile progress {
+  grid-area: bar;
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border-radius: 2px;
+  overflow: hidden;
+  accent-color: var(--accent);
+}
+.projectOverview .ovTile progress::-webkit-progress-bar {
+  background: #34363c;
+  border-radius: 2px;
+}
+.projectOverview .ovTile progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 2px;
+}
+.projectOverview .ovPanel {
+  min-width: 0;
+  padding: clamp(14px, 1.8cqw, 20px);
+  background: #1e1f23;
+  border: 1px solid #2f3137;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.projectOverview .ovPanel h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bright);
+}
+.projectOverview .ovPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.projectOverview .ovPanelTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.projectOverview .ovPanelTitle svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.projectOverview .ovAttention .ovPanelTitle svg {
+  color: #e2a58c;
+}
+.projectOverview .ovAttention[data-clear="true"] .ovPanelTitle svg {
+  color: #98c9a8;
+}
+.projectOverview .ovDashboardGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 0.84fr);
+  align-items: start;
+  gap: var(--ov-gap);
+  margin-top: var(--ov-gap);
+}
+.projectOverview .ovDashboardGrid > :only-child {
+  grid-column: 1 / -1;
+}
+.projectOverview .ovAttentionClear {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #b8bcc5;
+}
+.projectOverview .ovAttentionList {
+  display: grid;
+}
+.projectOverview .ovAttention .ovLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 4px;
+  text-align: left;
+  white-space: normal;
+  border-bottom: 1px solid #2a2c32;
+  border-radius: 0;
+}
+.projectOverview .ovAttention .ovLine:last-child {
+  border-bottom: 0;
+}
+.projectOverview .ovAttention .ovLine:hover {
+  background: #24262c;
+}
+.projectOverview .ovAttention .ovLine > span {
+  flex: 1;
+  min-width: 0;
+  margin-left: 0;
+  text-align: left;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.projectOverview .ovAttention .ovLine > small {
+  flex: none;
+  max-width: 42%;
+  text-align: right;
+  white-space: normal;
+  font-size: 11px;
+  color: #8d929c;
+}
+.projectOverview .ovAttention .ovLine > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: #7d818a;
+}
+.projectOverview .ovAttention .ovLine:hover > svg {
+  color: var(--accent);
+}
+.projectOverview .ovGaps {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid #2a2c32;
+}
+.projectOverview .ovGaps > summary {
+  padding: 6px 4px;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: #b6bac3;
+}
+.projectOverview .ovGaps > summary:hover {
+  color: var(--bright);
+}
+.projectOverview .ovGapList {
+  display: grid;
+  margin-top: 4px;
+  padding: 2px 6px;
+  background: #18191c;
+  border-radius: 7px;
+}
+.projectOverview .ovGaps .ovGap {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 4px;
+  text-align: left;
+  white-space: normal;
+  border-bottom: 1px solid #26282e;
+  border-radius: 0;
+}
+.projectOverview .ovGaps .ovGap:last-child {
+  border-bottom: 0;
+}
+.projectOverview .ovGaps .ovGap:hover {
+  background: #202228;
+}
+.projectOverview .ovGaps .ovGap > small:first-child {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.projectOverview .ovGaps .ovGap > span {
+  min-width: 0;
+  margin-left: 0;
+  text-align: left;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--text);
+}
+.projectOverview .ovGaps .ovGap > small:last-of-type {
+  font-size: 11px;
+  color: var(--muted);
+}
+.projectOverview .ovGaps .ovGap > svg {
+  width: 13px;
+  height: 13px;
+  color: #7d818a;
+}
+.projectOverview .ovResults .ovBar {
+  height: 8px;
+  margin: 14px 0 12px;
+}
+.projectOverview .ovOutcomeList {
+  display: grid;
+  border-top: 1px solid #2a2c32;
+}
+.projectOverview .ovOutcome {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 42px;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  padding: 4px 2px;
+  border-bottom: 1px solid #26282e;
+  font-size: 12px;
+}
+.projectOverview .ovOutcome:last-child {
+  border-bottom: 0;
+}
+.projectOverview .ovOutcome i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.projectOverview .ovOutcome span {
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.projectOverview .ovOutcome b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--bright);
+}
+.projectOverview .ovOutcome small {
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.projectOverview .ovOutcome[data-zero="true"] i {
+  opacity: 0.4;
+}
+.projectOverview .ovResults .ovLink {
+  margin-top: 12px;
+}
+.projectOverview .ovEmptyState {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 0 2px;
+}
+.projectOverview .ovEmptyState > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.projectOverview .ovEmptyState p {
+  margin: 0;
+  line-height: 1.55;
+}
+.projectOverview .ovFirstSteps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  margin-top: var(--ov-gap);
+  padding: clamp(14px, 1.8cqw, 18px) clamp(14px, 2cqw, 20px);
+  background: #1e1f23;
+  border: 1px solid #2f3137;
+  border-radius: 10px;
+}
+.projectOverview .ovFirstCopy {
+  display: flex;
+  align-items: flex-start;
+  flex: 1 1 300px;
+  gap: 11px;
+  min-width: min(100%, 260px);
+}
+.projectOverview .ovFirstIcon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #242019;
+  color: var(--accent);
+}
+.projectOverview .ovFirstIcon svg {
+  width: 16px;
+  height: 16px;
+}
+.projectOverview .ovFirstSteps h2 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bright);
+}
+.projectOverview .ovFirstSteps p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.projectOverview .ovFirstActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.projectOverview .ovFirstActions button {
+  min-height: 34px;
+  padding: 0 12px;
+  white-space: normal;
+  border: 1px solid #35373e;
+  background: #222328;
+  color: #d7dae0;
+}
+.projectOverview .ovFirstActions button:not(.primary):enabled:hover {
+  border-color: #4d5059;
+  background: #282a30;
+  color: var(--bright);
+}
+.projectOverview .ovLifecyclePanel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ov-gap);
+  margin-top: var(--ov-gap);
+}
+.projectOverview .ovLifecyclePanel > h2 {
+  grid-column: 1 / -1;
+  margin: 0 0 -2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bright);
+}
+.projectOverview .ovLifecyclePanel > .ovStage {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  background: #1e1f23;
+  border: 1px solid #2f3137;
+  border-radius: 10px;
+}
+.projectOverview .ovLifecyclePanel .ovStage > summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 10px 12px;
+  cursor: pointer;
+  border-radius: 9px;
+}
+.projectOverview .ovLifecyclePanel .ovStage > summary::-webkit-details-marker {
+  display: none;
+}
+.projectOverview .ovLifecyclePanel .ovStage > summary strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--bright);
+}
+.projectOverview .ovLifecyclePanel .ovStage > summary span {
+  max-width: 22ch;
+  margin-left: 0;
+  text-align: right;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.projectOverview .ovLifecyclePanel .ovStage > summary svg {
+  width: 14px;
+  height: 14px;
+  color: #7e828b;
+  transition: transform 160ms var(--ease);
+}
+.projectOverview .ovLifecyclePanel .ovStage > summary:hover {
+  background: #23252b;
+}
+.projectOverview .ovLifecyclePanel .ovStage[open] {
+  background: #1f2024;
+  border-color: #403b31;
+}
+.projectOverview .ovLifecyclePanel .ovStage[open] > summary {
+  border-bottom: 1px solid #2b2d33;
+  border-radius: 9px 9px 0 0;
+}
+.projectOverview .ovLifecyclePanel .ovStage[open] > summary svg {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+.projectOverview .ovLifecyclePanel .ovStage .ovLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 12px;
+  text-align: left;
+  white-space: normal;
+  font-size: 11.5px;
+  border: 0;
+  border-bottom: 1px solid #24262b;
+  border-radius: 0;
+  background: #18191c;
+}
+.projectOverview .ovLifecyclePanel .ovStage .ovLine:last-child {
+  border-bottom: 0;
+}
+.projectOverview .ovLifecyclePanel .ovStage .ovLine:hover {
+  background: #22242a;
+  color: var(--bright);
+}
+.projectOverview .ovLifecyclePanel .ovStage .ovLine > span {
+  margin-left: auto;
+  text-align: right;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: var(--muted);
+}
+.projectOverview .ovLifecyclePanel .ovStage .ovLine > svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: #6f737c;
+}
+.projectOverview .ovLifecyclePanel > .ovLink {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0;
+  padding: 2px 4px;
+  color: var(--accent);
+}
+@container (max-width: 860px) {
+  .projectOverview .ovLifecyclePanel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 760px) {
+  .projectOverview .ovDashboardGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@container (max-width: 600px) {
+  .projectOverview .ovTiles {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .projectOverview .ovTile {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon label value"
+      "bar bar bar";
+    gap: 5px 9px;
+    padding: 10px 12px;
+  }
+  .projectOverview .ovTileArrow {
+    display: none;
+  }
+  .projectOverview .ovTile strong {
+    font-size: 20px;
+  }
+  .projectOverview .ovTile strong small {
+    font-size: 11.5px;
+  }
+}
+@container (max-width: 560px) {
+  .projectOverview .ovHeroActions {
+    width: 100%;
+  }
+  .projectOverview .ovDownload,
+  .projectOverview .ovRelease {
+    flex: 1 1 150px;
+  }
+  .projectOverview .ovLifecyclePanel {
+    grid-template-columns: 1fr;
+  }
+  .projectOverview .ovLifecyclePanel .ovStage > summary {
+    min-height: 44px;
+    padding: 8px 11px;
+  }
+  .projectOverview .ovLifecyclePanel .ovStage > summary span {
+    max-width: 52%;
+  }
+  .projectOverview .ovAttention .ovLine {
+    align-items: flex-start;
+  }
+  .projectOverview .ovAttention .ovLine > small {
+    max-width: 36%;
+  }
+}
+@container (max-width: 400px) {
+  .projectOverview .ovDownload,
+  .projectOverview .ovRelease {
+    flex-basis: 100%;
+  }
+  .projectOverview .ovFirstActions {
+    width: 100%;
+  }
+  .projectOverview .ovFirstActions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .probemHome .homeAction {
+    padding: 10px 11px;
+    gap: 10px;
+  }
+  .probemHome .resumeProject > button:first-child {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .probemHome .resumeProject > button:first-child > svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .probemHome,
+  .projectOverview {
+    animation: none;
+  }
+  .projectOverview .ovLifecyclePanel .ovStage > summary svg {
+    transition: none;
+  }
+  .projectOverview .ovLifecyclePanel .ovStage .ovLine {
+    animation: none;
   }
 }

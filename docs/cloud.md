@@ -6,7 +6,7 @@ Probem desktop membagikan salinan laporan STLC per proyek. Penerima bisa melihat
 
 ## Akses web dan pembaruan
 
-Setelah migrasi berbagi proyek, jalankan [migrasi Realtime](../supabase/migrations/20261222000200_realtime_signals.sql) satu kali. Periksa publikasi `supabase_realtime` untuk tabel `public.probem_signals`. Hanya revisi milik pengguna yang dapat dibaca. Saat sinyal diterima, aplikasi memuat ulang data melalui RPC yang memeriksa hak akses.
+Setelah migrasi berbagi proyek, jalankan [migrasi Realtime](https://github.com/Syharipf/Probem/blob/88c3e2cb9497033f7603ea9f9ed208ddf1956d4c/supabase/migrations/20261222000200_realtime_signals.sql) satu kali. Periksa publikasi `supabase_realtime` untuk tabel `public.probem_signals`. Hanya revisi milik pengguna yang dapat dibaca. Saat sinyal diterima, aplikasi memuat ulang data melalui RPC yang memeriksa hak akses.
 
 Untuk web, isi `.env.local` dengan `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`. Jalankan `bun run web`, lalu buka [Shared projects](http://127.0.0.1:4173/?shared). Tambahkan URL itu ke Redirect URLs di Supabase. Web memakai sesi per tab. Browser menerima perubahan lewat WebSocket dan memeriksa revisi tiap 30 detik. Desktop memeriksa revisi tiap lima detik saat panel berbagi terbuka.
 
@@ -14,7 +14,7 @@ Untuk akses perangkat lain, gunakan hosting HTTPS dengan isi folder `dist/` saja
 
 ## Penyiapan Supabase
 
-1. Terapkan [migrasi akses proyek](../supabase/migrations/20261222000100_project_sharing.sql) satu kali di proyek Supabase khusus Probem. Skrip pengujian lokal tersedia melalui `bash supabase/tests/sharing.sh` dengan PostgreSQL terpasang.
+1. Terapkan [migrasi akses proyek](https://github.com/Syharipf/Probem/blob/88c3e2cb9497033f7603ea9f9ed208ddf1956d4c/supabase/migrations/20261222000100_project_sharing.sql) satu kali di proyek Supabase khusus Probem. Skrip pengujian lokal tersedia di [revisi yang diarsipkan](https://github.com/Syharipf/Probem/blob/88c3e2cb9497033f7603ea9f9ed208ddf1956d4c/supabase/tests/sharing.sh) dan memerlukan PostgreSQL.
 2. Aktifkan [email dan kata sandi](https://supabase.com/docs/guides/auth/passwords) serta konfirmasi email. Atur Site URL untuk halaman tujuan setelah verifikasi. Setelah mengonfirmasi, pengguna kembali ke Probem untuk masuk.
 3. Untuk [Google OAuth](https://supabase.com/docs/guides/auth/social-login/auth-google), daftarkan callback yang ditampilkan oleh Supabase pada klien OAuth Google. Masukkan Client ID dan Client Secret di pengaturan provider Google di Supabase.
 4. Tambahkan `http://127.0.0.1:42873/auth/callback` ke [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) Supabase. Probem menjalankan browser sistem dan menunggu callback pada alamat loopback ini selama maksimal 150 detik.
@@ -34,7 +34,7 @@ Di menu akun kanan atas, pilih **Sign in**. Masuk menggunakan Google atau email 
 
 ### Undangan melalui tautan
 
-Jalankan [migrasi tautan undangan](../supabase/migrations/20261222000400_invite_links.sql) sekali setelah migrasi sebelumnya. Untuk instalasi desktop dengan domain web sendiri, tetapkan `VITE_PUBLIC_WEB_URL` saat build. Nilai bawaan adalah `https://probem.syharipf.my.id`.
+Jalankan [migrasi tautan undangan](https://github.com/Syharipf/Probem/blob/88c3e2cb9497033f7603ea9f9ed208ddf1956d4c/supabase/migrations/20261222000400_invite_links.sql) sekali setelah migrasi sebelumnya. Untuk instalasi desktop dengan domain web sendiri, tetapkan `VITE_PUBLIC_WEB_URL` saat build. Nilai bawaan adalah `https://probem.syharipf.my.id`.
 
 Di proyek bersama, Owner memilih **Invite link**, memilih peran, lalu menekan **Create link → Copy link**. Salin sebelum menutup panel. Satu tautan berlaku 24 jam untuk satu akun terverifikasi. Siapa pun yang memperoleh tautan bisa mengambil peran tersebut terlebih dahulu. Bagikan secara pribadi. Gunakan **Revoke link** untuk membatalkan undangan yang belum dipakai atau cabut akses anggota jika sudah bergabung.
 
@@ -56,7 +56,7 @@ Catatan dapat dibaca semua anggota. Hindari kredensial dan informasi sensitif. *
 
 ## Kolaborasi lintas perangkat
 
-Sesudah kedua migrasi di atas, jalankan [migrasi hybrid](../supabase/migrations/20261222000300_hybrid.sql) sekali melalui SQL Editor. Gunakan build desktop dan web yang baru. Proyek yang sudah dibagikan tetap memakai undangan dan peran semula.
+Sesudah kedua migrasi di atas, jalankan [migrasi hybrid](https://github.com/Syharipf/Probem/blob/88c3e2cb9497033f7603ea9f9ed208ddf1956d4c/supabase/migrations/20261222000300_hybrid.sql) sekali melalui SQL Editor. Gunakan build desktop dan web yang baru. Proyek yang sudah dibagikan tetap memakai undangan dan peran semula.
 
 1. Pemilik membuka proyek QA di desktop dan menerbitkan laporan setelah memeriksa pratinjau. Pastikan tahap Execution menyertakan defect untuk revisi aktif.
 2. Anggota masuk dengan email yang diundang dan menerima undangan melalui **Shared with me**. Browser atau desktop bisa membuka proyek tanpa folder QA.

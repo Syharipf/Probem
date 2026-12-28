@@ -98,17 +98,17 @@ test("Trend uses local calendar dates, preserves retries, and excludes undated a
 test("Overdue work excludes today and completed tasks. Partial capacity stays unknown", async () => {
   const store = temporaryStore();
   await store.savePlanning("resources", [
-    { hours: "2.5", capacity: "1" },
-    { hours: "3" },
+    { title: "Smoke", owner: "QA", hours: "2.5", capacity: "1" },
+    { title: "Regression", owner: "QA", hours: "3" },
   ]);
   await store.savePlanning("schedule", [
-    { status: "Done", due: "2026-01-01" },
-    { status: "Planned", due: "2026-02-01" },
-    { status: "Blocked", due: "2026-01-31" },
+    { title: "Smoke", status: "Done", start: "2026-01-01", due: "2026-01-01" },
+    { title: "Automation", status: "Planned", start: "2026-01-31", due: "2026-02-01" },
+    { title: "Fixture", status: "Blocked", start: "2026-01-31", due: "2026-01-31" },
   ]);
   await store.savePlanning("deliverables", [
-    { status: "Accepted", due: "2025-01-01" },
-    { status: "In review", due: "2026-01-31" },
+    { title: "Smoke report", notes: "Send to QA", evidence: "Review record", status: "Accepted", due: "2025-01-01" },
+    { title: "Release report", notes: "Send to owner", status: "In review", due: "2026-01-31" },
   ]);
   const { workspace: w } = await store.read();
   expect(activityTarget(w.history[0])[1]).toBe("Deliverables");

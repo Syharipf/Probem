@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { fields } from "../src/features/requirements/model";
 import { buildTrace, type TraceData } from "../src/features/requirements/trace";
 import type { Attempt, Case, Requirement } from "../src/workspace";
+import { decisionCsv, questionGroups, questionRecap } from "../src/features/requirements/questionLinks";
 
 const item = (
   id: number,
@@ -87,4 +88,30 @@ test("requirement results reflect all mapped cases and ignore unrelated attempts
   expect(result("unknown", "pass")).toBe("Incomplete");
   expect(result("blocked", "pass")).toBe("Blocked");
   expect(result("blocked", "fail")).toBe("Failed");
+});
+
+test("older or unrecorded builds cannot count as current coverage", () => {
+  const trace = (build?: string) => buildTrace({
+    ...data, build: "build-2", cases: [scenario(1)],
+    attempts: [{ ...attempt(1, "pass"), build }],
+  })[0];
+  expect(trace("build-1").result).toBe("Incomplete");
+  expect(trace().cases[0].buildStatus).toBe("unknown");
+  expect(trace("build-2").result).toBe("Passed");
+  expect(trace("build-1").cases[0].attempts).toHaveLength(1);
+});
+
+test("shared clarification is one decision with coverage context for all linked requirements", () => {
+  const question = {
+    id: 1, question: "Expiry?", answer: "=30", context: "", reference: "",
+    blocking: true, status: "Open" as const, requirementIds: [2], assignee: "PM",
+  };
+  const items = [{ ...item(1), clarifications: [question] }, item(2)];
+  const rows = buildTrace({ ...data, items });
+  expect(rows[1].questions[0]).toEqual(rows[0].questions[0]);
+  expect(questionGroups(rows[0].questions)[0].blockers).toBe(1);
+  expect(questionRecap("PM", rows[0].questions)).toContain("Also affects REQ-002");
+  const decision = { ...rows[0].questions[0], q: { ...question, status: "Resolved" as const, decidedBy: "Owner", resolvedAt: "2026-12-24" } };
+  expect(decisionCsv([decision])).toContain("\"'=30\"");
+  expect(decisionCsv([decision])).toContain("2026-12-24");
 });

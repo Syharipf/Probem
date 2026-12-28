@@ -1,5 +1,7 @@
+import type { Case } from "../../workspace";
+import { RiskSignals, lacksTest } from "./RiskSignals";
 import { SideEditor } from "../SideEditor";
-import { RiskRegister } from "./RiskRegister";
+import { RiskRegister, type RiskActions } from "./RiskRegister";
 import { useState } from "react";
 import { Pencil, Plus, Trash2, Search, X } from "lucide-react";
 import {
@@ -24,7 +26,8 @@ import {
 import { RiskMatrix } from "./RiskMatrix";
 import "./risks.css";
 
-type Props = {
+type Props = RiskActions & {
+  cases: Case[];
   projectWide: boolean;
   project: string;
   items: Requirement[];
@@ -61,17 +64,20 @@ function Badge({ risk }: { risk: Rating }) {
 }
 function RiskForm({
   draft,
+  cases,
   change,
   busy,
   submit,
   cancel,
 }: {
   draft: Risk;
+  cases: Case[];
   change: (r: Risk) => void;
   busy: boolean;
   submit: (r: Risk) => void;
   cancel: () => void;
 }) {
+  const partialResidual = (draft.residualLikelihood == null) !== (draft.residualImpact == null);
   const invalid = [draft.title, draft.description, draft.mitigation].some(
     (text) => new TextEncoder().encode(text).length > 4096,
   );
@@ -98,7 +104,7 @@ function RiskForm({
       className="riskForm"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!invalid && draft.title.trim())
+        if (!invalid && !partialResidual && draft.title.trim())
           submit({
             ...draft,
             title: draft.title.trim(),
@@ -141,7 +147,7 @@ function RiskForm({
             <Picker
               label="Risk status"
               value={draft.status}
-              options={riskStatuses}
+              options={riskStatuses.filter((status) => status !== "Accepted" && status !== "Pending approval" || draft.status === "Accepted")}
               onChange={(v) =>
                 change({ ...draft, status: v as Risk["status"] })
               }
@@ -150,6 +156,20 @@ function RiskForm({
           {rating("likelihood", "Likelihood", likelihoods)}
           {rating("impact", "Impact", impacts)}
         </div>
+        <details className="riskScoreGuide">
+          <summary>Score guide</summary>
+          <table>
+            <thead><tr><th scope="col">Score</th><th scope="col">Likelihood</th><th scope="col">Impact</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">1</th><td>Rare · exceptional conditions only</td><td>Cosmetic · task still works</td></tr>
+              <tr><th scope="row">2</th><td>Unlikely · occasional edge case</td><td>Minor · easy workaround</td></tr>
+              <tr><th scope="row">3</th><td>Possible · occurs in regular use</td><td>Moderate · workflow disrupted</td></tr>
+              <tr><th scope="row">4</th><td>Likely · recurs on common paths</td><td>Major · core workflow blocked</td></tr>
+              <tr><th scope="row">5</th><td>Almost certain · repeatable in normal use</td><td>Severe · data loss or irreversible harm</td></tr>
+            </tbody>
+          </table>
+          <p>Multiply likelihood by impact. Low 1–4 · Medium 5–9 · High 10–19 · Critical 20–25.</p>
+        </details>
         <label>
           Cause and consequence
           <textarea
@@ -168,12 +188,44 @@ function RiskForm({
             onChange={(e) => change({ ...draft, mitigation: e.target.value })}
           />
         </label>
+        <div className="propertyGrid">
+          <label>Mitigation owner
+            <input maxLength={256} value={draft.owner ?? ""} onChange={(e) => change({ ...draft, owner: e.target.value })} />
+          </label>
+          <label>Mitigation due date
+            <input type="date" value={draft.dueDate ?? ""} onChange={(e) => change({ ...draft, dueDate: e.target.value })} />
+          </label>
+          {([["residualLikelihood", "Residual likelihood"], ["residualImpact", "Residual impact"]] as const).map(([key, label]) => (
+            <label key={key}>{label}
+              <select value={draft[key] ?? ""} onChange={(e) => change({ ...draft, [key]: e.target.value ? Number(e.target.value) : undefined })}>
+                <option value="">Unrated</option>
+                {[1, 2, 3, 4, 5].map((score) => <option key={score}>{score}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        {partialResidual && <p role="alert">Set both residual values or leave both unrated.</p>}
+        <RiskSignals risk={draft} />
+        <details className="riskCaseLinks">
+          <summary>Linked test cases · {draft.caseIds?.length ?? 0}</summary>
+          {!cases.length && <p>Create test cases under this requirement to link them.</p>}
+          {cases.map((test) => (
+            <label className="riskCaseOption" key={test.id}>
+              <input type="checkbox" checked={draft.caseIds?.includes(test.id) ?? false}
+                onChange={(e) => {
+                  const links = draft.caseIds ?? [];
+                  change({ ...draft, caseIds: e.target.checked ? [...links, test.id] : links.filter((id) => id !== test.id) });
+                }} />
+              <span>TC-{test.id} · {test.title}</span>
+            </label>
+          ))}
+        </details>
         {invalid && <p role="alert">Maximum 4,096 bytes per field.</p>}
         <div className="riskActions">
           <button type="button" onClick={cancel}>
             Cancel
           </button>
-          <button className="primary" disabled={invalid || !draft.title.trim()}>
+          <button className="primary" disabled={invalid || partialResidual || !draft.title.trim()}>
             Save risk
           </button>
         </div>
@@ -183,6 +235,7 @@ function RiskForm({
 }
 
 export function Risks({
+  cases,
   projectWide,
   project,
   items,
@@ -195,6 +248,10 @@ export function Risks({
   showDetails,
   error,
   save,
+  accept,
+  endorse,
+  fromDefect,
+  defects,
 }: Props) {
   const active = items.filter((r) => !r.archived);
   const [editing, setEditing] = useState<{
@@ -206,6 +263,7 @@ export function Risks({
   const labels = new Map(
     active.map((r) => [String(r.id), code(r.id) + " · " + r.title]),
   );
+  const [uncoveredOnly, showUncovered] = useState(false);
   const [query, search] = useState("");
   const [status, filter] = useState("");
   const [cell, pick] = useState<Rating>();
@@ -215,6 +273,7 @@ export function Risks({
   const rows = record?.risks ?? [];
   const filtered = rows.filter(
     (r) =>
+      (!uncoveredOnly || lacksTest(r)) &&
       (!status || r.status === status) &&
       [r.title, r.description, r.mitigation, r.category, riskCode(r.id)].some(
         (s) => s.toLowerCase().includes(query.trim().toLowerCase()),
@@ -224,6 +283,7 @@ export function Risks({
     .filter((r) => matches(r, cell))
     .sort((a, b) => score(b) - score(a) || a.id - b.id);
   function reset() {
+    showUncovered(false);
     search("");
     filter("");
     pick(undefined);
@@ -317,6 +377,7 @@ export function Risks({
           )}
           <RiskForm
             draft={draft}
+            cases={cases.filter((test) => test.req === record.id)}
             change={(value) => edit(value)}
             submit={submit}
             busy={busy}
@@ -337,6 +398,10 @@ export function Risks({
       {projectWide && record && (
         <div inert={!!draft}>
           <RiskRegister
+            accept={accept}
+            endorse={endorse}
+            fromDefect={fromDefect}
+            defects={defects}
             active={active}
             busy={busy}
             locked={locked}
@@ -433,6 +498,10 @@ export function Risks({
                         remove(undefined);
                       }}
                     />
+                    <button className="filterToggle" aria-pressed={uncoveredOnly} onClick={() => {
+                      showUncovered(!uncoveredOnly);
+                      pick(undefined);
+                    }}>High & critical without tests · {rows.filter(lacksTest).length}</button>
                     {cell && (
                       <button onClick={() => pick(undefined)}>
                         Likelihood {cell.likelihood} × impact {cell.impact}
@@ -489,6 +558,12 @@ export function Risks({
                       {likelihoods[r.likelihood - 1]} ({r.likelihood}) ×{" "}
                       {impacts[r.impact - 1]} ({r.impact})
                     </small>
+                    <RiskSignals risk={r} />
+                    {!!r.caseIds?.length && <p><strong>Test cases</strong>{" "}
+                      {r.caseIds.map((id) => {
+                        const test = cases.find((item) => item.id === id);
+                        return test ? "TC-" + id + " · " + test.title : "TC-" + id;
+                      }).join(" · ")}</p>}
                     {r.description && <p>{r.description}</p>}
                     <p>
                       <strong>Mitigation</strong>{" "}

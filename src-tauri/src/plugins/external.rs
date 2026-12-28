@@ -40,6 +40,7 @@ pub(super) fn parse(format: &str, raw: &str) -> Result<Vec<Item>, String> {
         evidence,
         samples: vec![],
         k6: aggregate,
+        duration_ms: None,
     }])
 }
 

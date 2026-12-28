@@ -23,10 +23,6 @@
   flex: 1;
   accent-color: #70c3ae;
 }
-.acCoverage [aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--hover);
-}
 .acLayout {
   display: grid;
   grid-template-columns: minmax(205px, 29%) 1fr;
@@ -151,3 +147,33 @@
     max-height: 130px;
   }
 }
+
+.acResults { margin-block: 15px; }
+.acResults .picker { max-width: 190px; }
+.acOutcome { font-size: 12px; font-weight: 600; color: var(--muted); }
+.acOutcome[data-status="Passed"] { color: #70c3ae; }
+.acOutcome[data-status="Failed"] { color: #ff9997; }
+.acOutcome[data-status="Blocked"], .acWork .acWarning { color: var(--accent); }
+.acWork .outlineFields {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+.acExamples { min-width: 0; }
+.acExamples .exampleScroll { overflow: auto; max-height: 280px; margin-block: 8px; }
+.acExamples table { min-width: 100%; border-collapse: collapse; }
+.acExamples :is(th, td) { text-align: left; padding: 5px; white-space: nowrap; }
+.acExamples input { min-width: 115px; width: 100%; }
+.acExamples th input { width: calc(100% - 38px); }
+.acExamples th button { display: inline-flex; }
+.acWork form:has(.outlineFields) { grid-template-columns: minmax(0, 1fr); }
+.acWork .reqEditor .acCaseChoice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.acCaseChoice input[type=checkbox] { width: auto; }

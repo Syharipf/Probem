@@ -37,7 +37,12 @@ export function LocalCI({ file, w, visible = true, go, busy }: Props) {
       active = false;
     };
   }, [visible, file, generation]);
-  if (!file) return null;
+  if (!file) return (
+    <section className="execPage localCI">
+      <h1>CI Workflows</h1>
+      <p className="execContext">Open a project folder in the desktop app to inspect its CI workflows.</p>
+    </section>
+  );
   async function save() {
     if (!file || !info || saving) return;
     setSaving(true);
@@ -66,21 +71,25 @@ export function LocalCI({ file, w, visible = true, go, busy }: Props) {
     }
   }
   return (
-    <section className="integrationProfile localCI">
-      <div className="reqHeader">
-        <h2>Local CI workflows</h2>
-        <button
-          type="button"
-          disabled={busy || saving || (!info && !error)}
-          onClick={() => refresh((n) => n + 1)}
-        >
-          <RefreshCw /> Refresh
-        </button>
-      </div>
-      <p>
-        Checks local GitHub Actions and GitLab CI file names only. Pipeline
-        results must be downloaded separately.
-      </p>
+    <section className="execPage localCI">
+      <header className="integrationSectionHeader">
+        <h1>CI Workflows</h1>
+        <div className="reqButtons">
+          <button
+            type="button"
+            disabled={busy || saving || (!info && !error)}
+            onClick={() => refresh((n) => n + 1)}
+          >
+            <RefreshCw /> Refresh
+          </button>
+          {info && (
+            <button type="button" disabled={busy || saving} onClick={save}>
+              <Download />
+              {saving ? "Saving…" : "Export CI manifest"}
+            </button>
+          )}
+        </div>
+      </header>
       {error && <p role="alert">{error}</p>}
       {!info && !error && <p role="status">Checking project folder…</p>}
       {info && (
@@ -116,14 +125,11 @@ export function LocalCI({ file, w, visible = true, go, busy }: Props) {
               directory entries.
             </p>
           )}
-          <button type="button" disabled={busy || saving} onClick={save}>
-            <Download />
-            {saving ? "Saving…" : "Export CI manifest"}
-          </button>
-          <p role="status">{message}</p>
+          <p className="ciMessage" role="status">{message}</p>
         </>
       )}
       <h3>Import a downloaded report</h3>
+      <p className="integrationHint">Choose the report source. Imports work without a local runner.</p>
       <div className="ciDestinations">
         {destinations.map((page) => (
           <button

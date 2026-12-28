@@ -4,7 +4,7 @@ use super::{podman, profile_format, UNAVAILABLE};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
-const MISSING: &str = "No image pinned for this project. Select a trusted local image.";
+const MISSING: &str = "No approved image available for this runner.";
 const UNSAFE: &str = "Runner pin or directory has unsafe ownership, permissions or type.";
 const INVALID: &str = "Provide the full 64-character hexadecimal image ID without a prefix.";
 
@@ -29,8 +29,16 @@ fn installed(id: &str) -> Result<(), String> {
     }
 }
 
+pub(super) fn supports_case_selection(id: &str) -> bool {
+    podman(true)
+        .args(["image", "inspect", "--format", "{{index .Config.Labels \"io.probem.case-selection\"}}", id])
+        .stdout(std::process::Stdio::piped())
+        .output().is_ok_and(|output| output.status.success() && output.stdout.strip_suffix(b"\n") == Some(b"v1"))
+}
+
 enum Action {
     Status,
+    DeviceStatus,
     Pin(String),
     Unpin,
 }
@@ -117,11 +125,15 @@ mod linux {
         Ok(path)
     }
 
-    fn read_pin(path: &Path, uid: u32) -> Result<Option<String>, String> {
+    fn read_pin_file(path: &Path, uid: u32) -> Result<Option<String>, String> {
         if !inspect(path, uid, true)? {
             return Ok(None);
         }
-        digest(&fs::read_to_string(path).map_err(|_| INVALID)?).map(Some)
+        fs::read_to_string(path).map(Some).map_err(|_| INVALID.into())
+    }
+
+    fn read_pin(path: &Path, uid: u32) -> Result<Option<String>, String> {
+        read_pin_file(path, uid)?.as_deref().map(digest).transpose()
     }
 
     fn save(path: &Path, id: &str) -> Result<(), String> {
@@ -146,41 +158,50 @@ mod linux {
     pub(super) fn resolve(
         project: &str,
         profile: &str,
-        personal: bool,
+        role: &str,
         action: Action,
     ) -> Result<Option<(String, &'static str)>, String> {
         let uid = owner()?;
-        let name = format!("{project}-{profile}.sha256");
-        let admin = Path::new("/etc/axiom/runners");
-        if validate_dirs(admin, 0)? {
-            if let Some(id) = read_pin(&admin.join(&name), 0)? {
-                if !matches!(action, Action::Status) {
-                    return Err("Administrator-managed profile.".into());
+        let legacy_name = format!("{project}-{profile}.sha256");
+        if matches!(action, Action::Status) {
+            let admin = Path::new("/etc/axiom/runners");
+            if validate_dirs(admin, 0)? {
+                if let Some(id) = read_pin(&admin.join(&legacy_name), 0)? {
+                    return Ok(Some((id, "administrator")));
                 }
-                return Ok(Some((id, "administrator")));
             }
         }
-        if !personal {
+        if !crate::rbac::can_manage_runner_images(role) {
             return Ok(None);
         }
-        let path = personal_dir(uid, matches!(action, Action::Pin(_)))?.join(name);
-        let pin = match action {
-            Action::Status => read_pin(&path, uid)?,
+        let dir = personal_dir(uid, matches!(action, Action::Pin(_) | Action::Unpin))?;
+        let path = dir.join(format!("{profile}.sha256"));
+        match action {
+            Action::Status | Action::DeviceStatus => {
+                if let Some(value) = read_pin_file(&path, uid)? {
+                    // An explicit removal disables the legacy fallback.
+                    return if value == "\n" { Ok(None) } else {
+                        digest(&value).map(|id| Some((id, "device")))
+                    };
+                }
+                if matches!(action, Action::Status) && role == "personal" {
+                    return Ok(read_pin(&dir.join(legacy_name), uid)?.map(|id| (id, "personal")));
+                }
+                Ok(None)
+            }
             Action::Pin(value) => {
                 let id = digest(&value)?;
                 installed(&id)?;
                 inspect(&path, uid, true)?;
                 save(&path, &id)?;
-                Some(id)
+                Ok(Some((id, "device")))
             }
             Action::Unpin => {
-                if inspect(&path, uid, true)? {
-                    fs::remove_file(path).map_err(|_| "Cannot remove runner settings.")?;
-                }
-                None
+                inspect(&path, uid, true)?;
+                save(&path, "")?;
+                Ok(None)
             }
-        };
-        Ok(pin.map(|id| (id, "personal")))
+        }
     }
 
     #[cfg(test)]
@@ -210,12 +231,12 @@ mod linux {
 use linux::resolve;
 
 #[cfg(not(target_os = "linux"))]
-fn resolve(_: &str, _: &str, _: bool, _: Action) -> Result<Option<(String, &'static str)>, String> {
+fn resolve(_: &str, _: &str, _: &str, _: Action) -> Result<Option<(String, &'static str)>, String> {
     Err("Local runs require Linux with rootless Podman.".into())
 }
 
-pub(super) fn image(project: &str, profile: &str, personal: bool) -> Result<String, String> {
-    let (id, _) = resolve(project, profile, personal, Action::Status)?.ok_or(MISSING)?;
+pub(super) fn image(project: &str, profile: &str, role: &str) -> Result<String, String> {
+    let (id, _) = resolve(project, profile, role, Action::Status)?.ok_or(MISSING)?;
     installed(&id)?;
     Ok(id)
 }
@@ -223,12 +244,12 @@ pub(super) fn image(project: &str, profile: &str, personal: bool) -> Result<Stri
 async fn configure(
     project: String,
     profile: String,
-    personal: bool,
+    role: String,
     action: Action,
 ) -> Result<Value, String> {
     profile_format(&project, &profile)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let Some((id, source)) = resolve(&project, &profile, personal, action)? else {
+        let Some((id, source)) = resolve(&project, &profile, &role, action)? else {
             return Ok(json!({
                 "ready": false,
                 "message": MISSING,
@@ -237,25 +258,30 @@ async fn configure(
             }));
         };
         let available = installed(&id);
+        let case_selection = available.is_ok() && supports_case_selection(&id);
         Ok(json!({
             "ready": available.is_ok(),
             "message": available.err().unwrap_or_else(||"Pinned image available locally.".into()),
             "pin": id,
-            "source": source
+            "source": source,
+            "caseSelection": case_selection
         }))
     })
     .await
     .map_err(|_| UNAVAILABLE)?
 }
 
-pub async fn status(project: String, profile: String, personal: bool) -> Result<Value, String> {
-    configure(project, profile, personal, Action::Status).await
+pub async fn status(
+    project: String, profile: String, role: String, device_only: bool,
+) -> Result<Value, String> {
+    let action = if device_only { Action::DeviceStatus } else { Action::Status };
+    configure(project, profile, role, action).await
 }
-pub async fn pin(project: String, profile: String, image: String) -> Result<Value, String> {
-    configure(project, profile, true, Action::Pin(image)).await
+pub async fn pin(project: String, profile: String, role: String, image: String) -> Result<Value, String> {
+    configure(project, profile, role, Action::Pin(image)).await
 }
-pub async fn unpin(project: String, profile: String) -> Result<Value, String> {
-    configure(project, profile, true, Action::Unpin).await
+pub async fn unpin(project: String, profile: String, role: String) -> Result<Value, String> {
+    configure(project, profile, role, Action::Unpin).await
 }
 
 #[test]

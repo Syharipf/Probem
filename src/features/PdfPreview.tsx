@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
-import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
 export async function openPdf(contents: string) {
-  const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  pdf.GlobalWorkerOptions.workerSrc = worker;
+  const [pdf, worker] = await Promise.all([
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
+  ]);
+  pdf.GlobalWorkerOptions.workerSrc = worker.default;
   const task = pdf.getDocument({ data: atob(contents) });
   try {
     return await task.promise;

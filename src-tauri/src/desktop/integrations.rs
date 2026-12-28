@@ -16,12 +16,11 @@ pub(super) async fn configure(
     op: &str,
     data: &Value,
 ) -> Result<Value> {
-    let personal = role == "personal";
-    if op == "runner_status" {
-        return runner::status(project.into(), profile(data)?, personal).await;
+    if matches!(op, "runner_status" | "runner_device_status") {
+        return runner::status(project.into(), profile(data)?, role.into(), op == "runner_device_status").await;
     }
-    if !personal {
-        return Err("Only personal projects can manage local runner images.".into());
+    if !crate::rbac::can_manage_runner_images(role) {
+        return Err("Managing device runner images requires a personal or installation owner session.".into());
     }
     if op == "runner_images" {
         return runner::images().await;
@@ -41,14 +40,14 @@ pub(super) async fn configure(
     let (name, _) = runner::adapter(&profile)?;
     let question = match &image {
         Some(id) => format!(
-            "Trust this {name} image for this project?\n\n{id}\n\nOnly approve images you have verified."
+            "Trust this {name} image across eligible projects on this device?\n\n{id}\n\nOnly approve images you have verified."
         ),
-        None => format!("Remove the {name} pin for this project? The image remains installed."),
+        None => format!("Remove the device-wide {name} pin? Older personal pins for this runner will also stop being used. The image remains installed."),
     };
     let dialog = app
         .dialog()
         .message(question)
-        .title("Project integrations")
+        .title("Tools & Integrations")
         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel);
     if !tauri::async_runtime::spawn_blocking(move || dialog.blocking_show())
         .await
@@ -56,11 +55,12 @@ pub(super) async fn configure(
     {
         return Ok(Value::Null);
     }
-    if authorize(db, project, token)? != "personal" {
-        return Err("Reopen this personal project.".into());
+    let role = authorize(db, project, token)?;
+    if !crate::rbac::can_manage_runner_images(&role) {
+        return Err("Your session can no longer manage device runner images.".into());
     }
     match image {
-        Some(id) => runner::pin(project.into(), profile, id).await,
-        None => runner::unpin(project.into(), profile).await,
+        Some(id) => runner::pin(project.into(), profile, role, id).await,
+        None => runner::unpin(project.into(), profile, role).await,
     }
 }

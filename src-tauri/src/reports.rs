@@ -140,6 +140,9 @@ pub fn render(snapshot: &Value, kind: &str) -> Result<String, String> {
             .unwrap_or_default()
     };
     let latest = |c: &Value| {
+        if c["needsRetest"] == true {
+            return &Value::Null;
+        }
         runs(c)
             .iter()
             .rev()
@@ -147,7 +150,13 @@ pub fn render(snapshot: &Value, kind: &str) -> Result<String, String> {
             .copied()
             .unwrap_or(&Value::Null)
     };
-    let status = |c: &Value| latest(c)["status"].as_str().unwrap_or("missing");
+    let status = |c: &Value| {
+        if c["needsRetest"] == true {
+            "Needs retest"
+        } else {
+            latest(c)["status"].as_str().unwrap_or("missing")
+        }
+    };
     let refs = |c: &Value| {
         issues
             .get(&c["id"].as_u64().unwrap_or_default())
@@ -195,6 +204,32 @@ pub fn render(snapshot: &Value, kind: &str) -> Result<String, String> {
                     ]
                     .into_iter()
                     .map(|(label, key)| vec![label.into(), note(&scope[key])]),
+                );
+                table(
+                    &mut html,
+                    "Measurable objectives",
+                    &["Objective", "Success measure", "Exit criterion"],
+                    scope["objectiveMeasures"].as_array().into_iter().flatten().map(|row| {
+                        let linked = s["planning"]["criteria"].as_array().into_iter().flatten()
+                            .find(|entry| entry["phase"] == "Exit" && (entry["id"] == row["exitCriterion"] ||
+                                row["exitCriterion"].as_str().and_then(|value| value.strip_prefix("title:")) == entry["title"].as_str()));
+                        vec![note(&row["objective"]), note(&row["measure"]),
+                            note(linked.map_or(&row["exitCriterion"], |entry| &entry["title"]))]
+                    }),
+                );
+                table(
+                    &mut html,
+                    "Out-of-scope items",
+                    &["Item", "Reason"],
+                    scope["exclusions"].as_array().into_iter().flatten()
+                        .map(|row| vec![note(&row["item"]), note(&row["reason"])]),
+                );
+                table(
+                    &mut html,
+                    "Assumption reviews",
+                    &["Assumption", "Status", "Evidence"],
+                    scope["assumptionReviews"].as_array().into_iter().flatten()
+                        .map(|row| vec![note(&row["assumption"]), field(&row["status"]), note(&row["evidence"])]),
                 );
             }
             let selected = scope["requirements"].as_array();

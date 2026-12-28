@@ -55,10 +55,12 @@ Untuk akses dengan kata sandi opsional, pilih **avatar kanan atas → Team acces
 
 | Peran | Wewenang |
 |---|---|
-| QA Lead | Semua hak Tester, mengelola akun, menyetujui baseline, mengonfirmasi readiness, memberi waiver dan menandatangani keputusan rilis |
+| QA Lead | Semua hak Tester, menghapus requirement, mengelola akun, menyetujui baseline, mengonfirmasi readiness, memberi waiver dan menandatangani keputusan rilis |
 | Tester | Menyusun rencana, menjalankan pengujian, mencatat defect dan memverifikasi hasil retest |
 | Developer | Memperbarui defect hingga Ready for Retest |
 | Viewer | Membaca data dan mengunduh laporan |
+
+Untuk menghapus requirement sebagai QA Lead, buka **Analysis → Requirements → Details**, centang baris aktif atau arsip, lalu pilih **Delete permanently**. Periksa daftar dan konfirmasi. Hapus referensi dari scope, katalog, mitigasi risiko dan requirement lain terlebih dahulu. Requirement yang terhubung ke test case atau berada dalam baseline yang sudah disetujui tidak dapat dihapus. File lampiran, snapshot dan backup tetap tersimpan. Gunakan **Archive** bila ingin memulihkan baris nanti.
 
 Semua peran dapat membaca data proyek. Pembatasan berlaku di aplikasi. Akses langsung ke berkas SQLite tetap mengikuti izin sistem operasi. Akun berlaku di folder tersebut dan tidak tersinkron antar salinan. MCP mewajibkan token per akun dan folder untuk akses baca maupun tulis, termasuk dalam mode pribadi. Mode tim menonaktifkan integrasi repositori. Untuk kembali ke mode pribadi, masuk sebagai `lead` dan centang opsi penghapusan seluruh akun proyek.
 
@@ -79,7 +81,6 @@ Di desktop, proyek folder memakai `.probem/workspace.sqlite`. Proyek tanpa folde
 ```sh
 bun run build
 bun test tests
-bash supabase/tests/sharing.sh
 cargo build --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
@@ -88,6 +89,6 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 [Development dan Environment](docs/navigation.md#development) terhubung dengan [Execution dan Closure](docs/workflow.md).
 
-Tes berbagi proyek menggunakan PostgreSQL lokal sementara dan memerlukan `initdb`, `pg_ctl` serta `psql` di PATH.
+CI menjalankan tes berbagi proyek legacy bila `supabase/tests/sharing.sh` tersedia. Panduan dan migrasi Supabase versi lama diarsipkan dengan tautan ke revisi repositori yang memuatnya dalam [arsip Supabase](docs/cloud.md).
 
 Lihat [identitas visual Probem](design/probem/README.md) dan [arsip prototipe Axiom](design/REQUIREMENTS.md).

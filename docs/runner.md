@@ -2,9 +2,11 @@
 
 Profil Linux ini menjalankan pengujian terhadap fixture atau layanan loopback dalam image. Koneksi ke staging eksternal tidak tersedia. Persetujuan administrator mencakup seluruh image, termasuk suite, entrypoint, versi engine dan target lokal. Gunakan akun OS non-root, Podman lokal tepercaya di `/usr/bin/podman`, GNU `/usr/bin/timeout` dan cgroup v2 dengan delegasi CPU, memori dan PID. Periksa kebijakan Podman host, termasuk mount otomatis dan hooks, sebelum aktivasi. Jangan menyertakan data produksi, kredensial atau secret dalam image maupun reporter.
 
-## Proyek pribadi
+## Pengaturan runner di perangkat
 
-Buka **Project Settings → Integrations** dan pilih **Test runner**. Pilih **Installed image**, periksa ID lengkap lalu klik **Pin image** untuk mengikat image ke profil tersebut. Lihat [contoh suite](local-suites.md). Pilihan disimpan di `~/.config/probem/runners/<id-proyek>-<profil>.sha256`, terpisah dari folder proyek. Membuka proyek di komputer lain memerlukan pemilihan ulang. Pin administrator memiliki prioritas. **Remove pin** melepaskan izin untuk eksekusi berikutnya dan mempertahankan image Podman.
+Buka **Tools & Integrations** di sidebar dari sesi proyek pribadi atau **Installation owner**. Di **Local test runners**, pilih profil, pilih **Installed image**, lalu periksa ID lengkap sebelum mengonfirmasi **Pin image**. Lihat [contoh suite](local-suites.md). Pin tersimpan di `~/.config/probem/runners/<profil>.sha256` dan tersedia untuk sesi pribadi dan Installation owner di proyek lain pada perangkat yang sama. Pin administrator untuk proyek tetap didahulukan dan merupakan sumber pin untuk anggota tim lain.
+
+Pin pribadi lama dengan nama `<id-proyek>-<profil>.sha256` tetap berlaku di proyek asal sampai pin perangkat untuk profil itu diatur. Untuk memakai image lama di semua proyek yang memenuhi izin, konfirmasikan image tersebut di pengaturan perangkat. **Remove pin** menonaktifkan penggunaan pin perangkat dan pin pribadi lama untuk profil itu, sambil mempertahankan image Podman.
 
 Tombol **Run** di halaman masing-masing alat menampilkan tahapan eksekusi sampai hasil disimpan di Evidence. Log mentah container tidak disalin. **Cancel run** membatalkan proses aktif. Jika tidak ada Podman, laporan dari luar aplikasi masih dapat diimpor di desktop.
 

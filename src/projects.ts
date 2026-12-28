@@ -1,6 +1,10 @@
+import { call, type Session } from "./workspace";
+import { desktopSession } from "./features/tabSession";
 import { hosted } from "./hosted";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
+
+export const missingWorkspace = "Project folder .probem is missing.";
 
 export type LocalProject = {
   id: string;
@@ -75,6 +79,7 @@ export function useProjects() {
   const [failure, fail] = useState("");
   const [pending, setPending] = useState(false);
   const lock = useRef(false);
+  const deferredProject = useRef<string | null>(null);
   const order = useRef<string[]>([]);
   async function command(op: Command, id = "") {
     if (lock.current) return false;
@@ -83,8 +88,32 @@ export function useProjects() {
     fail("");
     try {
       const next = isTauri()
-        ? await invoke<Catalog>("projects", { op, id, name: "" })
+        ? await invoke<Catalog>("projects", { op, id, name: "", session: "" })
         : await previewCatalog(catalog, op, id);
+      if (
+        isTauri() &&
+        op === "list" &&
+        next.active &&
+        next.items.some((item) => item.open && item.id === next.active)
+      ) {
+        try {
+          if (await call<boolean>(next.active, "", "configured")) {
+            const remembered = await call<Session | null>(next.active, "", "restore_login");
+            if (remembered) desktopSession(remembered);
+            else deferredProject.current = next.active;
+          }
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          if (message !== missingWorkspace) {
+            deferredProject.current = next.active;
+            fail(message);
+          }
+        }
+      }
+      // A cancelled folder picker can return the previously active locked tab.
+      if (op === "activate" || op === "open" || next.active !== deferredProject.current)
+        deferredProject.current = null;
+      if (deferredProject.current) next.active = null;
       const open = next.items
         .filter((item) => item.open)
         .map((item) => item.id);

@@ -44,6 +44,14 @@ mod tests;
 
 pub use execution::{ImportedAttempt, K6Summary};
 use model::*;
+mod development;
+mod environment;
+mod test_runs;
+mod closure;
+mod assurance;
+mod governance;
+pub(crate) use closure::closure_release_notes;
+pub(crate) mod evidence;
 use serde::Deserialize;
 
 pub fn new_state() -> V {
@@ -63,8 +71,15 @@ pub fn calculate(state: &mut V) {
         return;
     };
     state["requirements"] = json!(current.requirements);
-    let (metrics, decision) = current.release(Utc::now());
-    if state["decision"] != json!(decision) {
+    let at = Utc::now();
+    let (metrics, decision) = current.release(at);
+    state["closureChecks"] = json!(current.closure_checks(at));
+    state["activeClosureApprovals"] = json!(current.active_closure_approvals(at));
+    state["activeSignatures"] = json!(current.active_signatures(at));
+    if !current.assurance.is_empty() {
+        state["assuranceSummary"] = current.assurance_summary(at);
+    }
+    if state["decision"] != json!(decision) || current.closure_conditions_expired(decision, at) {
         state["signoff"] = json!("");
     }
     state["metrics"] = json!(metrics);
@@ -83,11 +98,27 @@ fn change(
         current.signoff.clear();
     }
     command(&mut current)?;
-    let (metrics, decision) = current.release(Utc::now());
-    if lessons_only && state["decision"] != json!(decision) {
+    if state["scope"] != json!(current.scope) || state["plan"] != json!(current.plan) || state["build"] != json!(current.build) {
+        current.planning_event("scope", "Scope, plan or target build updated".into());
+    }
+    let at = Utc::now();
+    current.invalidate_stale_risk_decisions(at);
+    current.invalidate_assurance_reviews(at);
+    let (metrics, decision) = current.release(at);
+    if lessons_only && (state["decision"] != json!(decision) || current.closure_conditions_expired(decision, at)) {
         current.signoff.clear();
     }
+    let closure_checks = current.closure_checks(at);
+    let approvals = json!(current.active_closure_approvals(at));
+    let signatures = json!(current.active_signatures(at));
+    let assurance_summary = (!current.assurance.is_empty()).then(|| current.assurance_summary(at));
     *state = json!(current);
+    state["closureChecks"] = json!(closure_checks);
+    state["activeClosureApprovals"] = approvals;
+    state["activeSignatures"] = signatures;
+    if let Some(summary) = assurance_summary {
+        state["assuranceSummary"] = summary;
+    }
     state["metrics"] = json!(metrics);
     state["decision"] = json!(decision);
     Ok(())
@@ -101,15 +132,25 @@ pub fn revise(state: &mut V) -> Result<()> {
         for defect in &mut s.defects {
             defect.revision.get_or_insert(s.revision);
         }
+        s.archive_test_runs();
         *s = State {
             revision: s.revision.checked_add(1).ok_or("Revision limit reached")?,
             version: s.version,
             scope: std::mem::take(&mut s.scope),
             catalog: std::mem::take(&mut s.catalog),
             planning: std::mem::take(&mut s.planning),
+            planning_baseline: s.planning_baseline.take(),
+            planning_history: std::mem::take(&mut s.planning_history),
+            environment_checks: std::mem::take(&mut s.environment_checks),
+            readiness_history: std::mem::take(&mut s.readiness_history),
+            test_runs: std::mem::take(&mut s.test_runs),
+            http_requests: std::mem::take(&mut s.http_requests),
+            closure: std::mem::take(&mut s.closure),
+            assurance: std::mem::take(&mut s.assurance),
             plan: std::mem::take(&mut s.plan),
             build: std::mem::take(&mut s.build),
             quality: std::mem::take(&mut s.quality),
+            last_requirement_id: s.last_requirement_id,
             requirements: std::mem::take(&mut s.requirements),
             cases: std::mem::take(&mut s.cases),
             defects: std::mem::take(&mut s.defects),
@@ -119,8 +160,28 @@ pub fn revise(state: &mut V) -> Result<()> {
     })
 }
 
+#[cfg(test)]
 pub fn import_from(state: &mut V, format: &str, items: Vec<ImportedAttempt>) -> Result<()> {
-    change(state, false, |s| s.import(format, items))
+    import_results(state, format, items, &json!({}), false)
+}
+
+pub(crate) fn import_results(state: &mut V, format: &str, items: Vec<ImportedAttempt>, context: &V, personal: bool) -> Result<()> {
+    change(state, false, |s| {
+        s.personal = personal;
+        s.import(format, items, context)
+    })
+}
+
+pub(crate) fn execution_ready(state: &V) -> bool {
+    State::deserialize(state).is_ok_and(|s| s.ready || s.readiness_override_active())
+}
+
+pub(crate) fn check_execution(state: &V) -> Result<()> {
+    State::deserialize(state).map_err(|_| "Invalid workspace state")?.require_execution()
+}
+
+pub(crate) fn is_planning_review(state: &V, data: &V) -> bool {
+    State::deserialize(state).is_ok_and(|state| state.criteria_review(data))
 }
 
 impl State {
@@ -137,6 +198,43 @@ impl State {
         .any(|text| text.len() > 4096)
         {
             return Err("Scope fields must be at most 4096 bytes each".into());
+        }
+        // Older clients submit the original free-text scope only.
+        if data["scope"].get("exclusions").is_none() {
+            scope.exclusions = self.scope.exclusions.clone();
+        }
+        if data["scope"].get("objectiveMeasures").is_none() {
+            scope.objective_measures = self.scope.objective_measures.clone();
+        }
+        if data["scope"].get("assumptionReviews").is_none() {
+            scope.assumption_reviews = self.scope.assumption_reviews.clone();
+        }
+        if scope.exclusions.len() > 200 || scope.objective_measures.len() > 200
+            || scope.assumption_reviews.len() > 200 {
+            return Err("Each structured scope section accepts up to 200 entries".into());
+        }
+        let text_valid = |text: &str| !text.trim().is_empty() && text.len() <= 4096;
+        if scope.exclusions.iter().any(|row| !text_valid(&row.item) || !text_valid(&row.reason)) {
+            return Err("Every exclusion requires an item and a reason (max 4096 bytes each)".into());
+        }
+        for objective in &scope.objective_measures {
+            if !text_valid(&objective.objective) || !text_valid(&objective.measure)
+                || !text_valid(&objective.exit_criterion) {
+                return Err("Every objective requires a success measure and an exit criterion".into());
+            }
+            let exists = self.planning.get("criteria").into_iter().flatten().any(|row| {
+                row.get("phase").is_some_and(|phase| phase == "Exit") &&
+                    (row.get("id") == Some(&objective.exit_criterion)
+                        || row.get("title").is_some_and(|title| {
+                            objective.exit_criterion.strip_prefix("title:") == Some(title.as_str())
+                        }))
+            });
+            if !exists && !self.scope.objective_measures.contains(objective) {
+                return Err("Choose an existing exit criterion for the objective".into());
+            }
+        }
+        if scope.assumption_reviews.iter().any(|row| !text_valid(&row.assumption) || row.evidence.len() > 4096) {
+            return Err("Every assumption requires a description (max 4096 bytes per field)".into());
         }
         let active: std::collections::HashSet<_> = self
             .requirements
@@ -158,7 +256,12 @@ impl State {
                     .ok_or("Supply plan and build together (max 4096 bytes each)")
             };
             self.plan = text("plan")?.to_owned();
-            self.build = text("build")?.to_owned();
+            let build = text("build")?;
+            if !self.build.is_empty() && self.build != build {
+                self.ready = false;
+                self.invalidated = Some("Target build changed".into());
+            }
+            self.build = build.to_owned();
         }
         self.scope = scope;
         Ok(())
@@ -166,7 +269,12 @@ impl State {
 
     fn save_plan(&mut self, data: &V) -> Result<()> {
         self.plan = field(data, "plan")?.into();
-        self.build = field(data, "build")?.into();
+        let build = field(data, "build")?;
+        if !self.build.is_empty() && self.build != build {
+            self.ready = false;
+            self.invalidated = Some("Target build changed".into());
+        }
+        self.build = build.into();
         for review in self.planning.get("quality").into_iter().flatten() {
             let name = review
                 .get("title")
@@ -193,49 +301,15 @@ impl State {
         Ok(())
     }
 
-    fn add_case(&mut self, data: &V) -> Result<()> {
-        let requirement = self
-            .requirements
-            .iter()
-            .find(|r| data["req"] == r.id && !r.archived)
-            .ok_or("Unknown requirement")?;
-        let key = field(data, "key")?;
-        if self.cases.iter().any(|c| c.key == key) {
-            return Err("Mapping key already used".into());
-        }
-        if data.get("steps").is_some() {
-            let details = self.catalog.entry("caseDetails".into()).or_default();
-            if details.len() >= 200 {
-                return Err("Case details limit reached".into());
-            }
-            let preconditions = data["preconditions"]
-                .as_str()
-                .filter(|v| v.len() <= 4096)
-                .ok_or("Invalid preconditions")?;
-            details.push(std::collections::BTreeMap::from([
-                ("id".into(), (self.cases.len() + 1).to_string()),
-                ("title".into(), field(data, "title")?.into()),
-                ("notes".into(), field(data, "steps")?.into()),
-                ("value".into(), preconditions.into()),
-            ]));
-        }
-        self.cases.push(Case {
-            id: self.cases.len() + 1,
-            req: requirement.id,
-            key: key.into(),
-            title: field(data, "title")?.into(),
-            expected: field(data, "expected")?.into(),
-            gate: Gate::deserialize(&data["gate"]).map_err(|_| "Invalid gate")?,
-        });
-        Ok(())
-    }
-
     fn approve(&mut self) -> Result<()> {
         if self.has_open_questions() {
             return Err("Resolve open requirement questions before approval".into());
         }
         if !self.baseline_complete() {
             return Err("Save plan, map every requirement and include a mandatory gate".into());
+        }
+        for item in &mut self.requirements {
+            item.record_risk_scores(self.revision, &self.build);
         }
         self.approved = true;
         self.approved_at = Some(now());
@@ -252,10 +326,15 @@ impl State {
         }
         self.ready = true;
         self.invalidated = None;
+        self.readiness_override = None;
+        self.note_readiness("Confirmed","Build, access, data, target and adapter checklist confirmed",data["actor"].as_str().unwrap_or("Workspace"));
         Ok(())
     }
 
     fn record_result(&mut self, data: &V, source: Source) -> Result<()> {
+        self.require_execution()?;
+        self.validate_run_record(data)?;
+        let (environment, device_id) = self.environment_snapshot(data)?;
         let case = self
             .cases
             .iter()
@@ -293,13 +372,20 @@ impl State {
                         .to_owned(),
                 ),
             },
-            field(data, "evidence")?.into(),
+            evidence::safe_text(field(data, "evidence")?),
             (vec![], None),
+            execution::AttemptTarget {
+                dataset_id: data.get("datasetId").map(|_| field(data,"datasetId").map(str::to_owned)).transpose()?,
+                duration_ms: data.get("durationMs").map(|v|v.as_u64().ok_or("Invalid execution duration")).transpose()?,
+                environment,
+                device_id,
+            },
         )?;
         self.attempts
             .last_mut()
             .ok_or("Missing attempt")?
             .attachments = attachments;
+        self.finish_run_record(data)?;
         Ok(())
     }
 
@@ -309,12 +395,16 @@ impl State {
             "plan"
                 | "scope"
                 | "planning"
+                | "planning_template"
                 | "requirement"
+                | "requirement_delete"
                 | "requirements_bulk"
                 | "requirements_import"
                 | "case"
+                | "case_update"
+                | "case_batch"
                 | "approve"
-        ) && self.approved
+        ) && self.approved && !(op == "planning" && self.criteria_review(data))
         {
             return Err("Approved baseline is immutable. Start a revision.".into());
         }
@@ -329,19 +419,42 @@ impl State {
             "scope" => self.save_scope(data)?,
             "catalog" => self.save_catalog(data)?,
             "planning" => self.save_planning(data)?,
+            "planning_approve" => self.approve_planning(data)?,
+            "planning_comment" => self.comment_planning(data)?,
+            "planning_template" => self.import_planning_template(data)?,
 
             "requirement" => self.save_requirement(data)?,
+            "risk_accept" => self.accept_risk(data)?,
+            "risk_endorse" => self.endorse_risk(data)?,
+            "risk_from_defect" => self.risk_from_defect(data)?,
+            "requirement_delete" => self.delete_requirements(data)?,
             "requirements_bulk" => self.bulk_requirements(data)?,
             "requirements_import" => self.import_requirements(data)?,
-            "case" => self.add_case(data)?,
+            "case" => { self.add_development_case(data)?; }
+            "case_update" => self.update_development_case(data)?,
+            "case_batch" => self.batch_development_cases(data)?,
             "approve" => self.approve()?,
             "ready" => self.confirm_ready(data)?,
+            "environment_event" => self.environment_event(data)?,
+            "readiness_override" => self.override_readiness(data)?,
+            "run_create" => self.create_test_run(data)?,
+            "run_update" => self.update_test_run(data)?,
+            "run_draft" => self.save_test_run_draft(data)?,
+            "defect_update" => self.update_defect_detail(data)?,
+            "closure_settings" => self.save_closure(data)?,
+            "closure_approval" => self.record_closure_approval(data)?,
+            "closure_lesson" => self.save_closure_lesson(data)?,
+            "assurance" => self.edit_assurance(data)?,
+            "evidence_correct" => self.correct_evidence(data)?,
             "invalidate" => {
                 self.ready = false;
                 self.invalidated = Some(field(data, "reason")?.into());
+                self.readiness_override = None;
+                self.note_readiness("Invalidated",field(data,"reason")?,data["actor"].as_str().unwrap_or("Workspace"));
             }
             "manual" => self.record_result(data, Source::Manual)?,
             "http_test" if self.personal => self.record_result(data, Source::Http)?,
+            "http_request_save" if self.personal => self.save_http_request(data)?,
             "defect" => self.open_defect(data)?,
             "finding_files" => {
                 let files = match field(data, "kind")? {
@@ -371,18 +484,8 @@ impl State {
             "transition" => self.transition(data)?,
             "waive" => self.waive(data)?,
             "sign" => {
-                let (_, decision) = self.release(Utc::now());
-                let label = match decision {
-                    release::Decision::Go => "Go",
-                    release::Decision::NoGo => "No-go",
-                    release::Decision::Conditional => "Conditional",
-                };
-                let signer = if self.personal { "Personal" } else { "Lead" };
-                self.signoff = format!(
-                    "{signer} · {label} · {} · {}",
-                    now(),
-                    field(data, "reason")?
-                );
+                self.validate_closure_sign(data)?;
+                self.sign_release(data)?;
             }
             _ => return Err("Unknown operation".into()),
         }
@@ -393,24 +496,30 @@ impl State {
 pub fn personal_apply(state: &mut V, op: &str, data: &V) -> Result<()> {
     change(
         state,
-        op == "catalog" && data["section"] == "lessons",
+        preserves_signoff(state, op, data) || op == "http_request_save",
         |s| {
             s.personal = true;
             s.execute(op, data)
         },
     )
 }
-pub fn personal_import(state: &mut V, format: &str, items: Vec<ImportedAttempt>) -> Result<()> {
-    change(state, false, |s| {
-        s.personal = true;
-        s.import(format, items)
-    })
-}
 
 pub fn apply(state: &mut V, op: &str, data: &V) -> Result<()> {
     change(
         state,
-        op == "catalog" && data["section"] == "lessons",
+        preserves_signoff(state, op, data),
         |s| s.execute(op, data),
     )
+}
+
+fn preserves_signoff(state: &V, op: &str, data: &V) -> bool {
+    if op == "assurance" {
+        if data["action"] == "policy" { return false; }
+        if matches!(data["action"].as_str(), Some("comment" | "freeze")) { return true; }
+        return !State::deserialize(state).is_ok_and(|s| {
+            data["caseId"].as_str().is_some_and(|id| s.assurance_tracks_case(id))
+        });
+    }
+    matches!(op, "risk_from_defect" | "planning_comment" | "planning_approve" | "closure_lesson" | "closure_approval")
+        || op == "catalog" && data["section"] == "lessons"
 }

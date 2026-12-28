@@ -29,10 +29,6 @@
   flex: 1;
   accent-color: #70c3ae;
 }
-.traceCoverage button[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--hover);
-}
 .tracePage [role="status"] {
   display: block;
   color: #70c3ae;
@@ -195,4 +191,22 @@
   .traceForm .propertyGrid {
     grid-template-columns: 1fr;
   }
+}
+
+.traceMetric {
+  flex: 1 1 10rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.traceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+
+.traceCriterion p {
+  white-space: pre-wrap;
 }

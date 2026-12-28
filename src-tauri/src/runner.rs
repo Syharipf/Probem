@@ -4,7 +4,7 @@ pub use profiles::{images, pin, status, unpin};
 type Progress = Option<tauri::ipc::Channel<String>>;
 use std::{
     collections::HashMap,
-    io::Read,
+    io::{BufRead, BufReader, Read},
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -17,6 +17,7 @@ use std::{
 type Stop = Arc<AtomicBool>;
 static ACTIVE: LazyLock<Mutex<HashMap<String, Stop>>> = LazyLock::new(Default::default);
 const LIMIT: usize = 4 * 1024 * 1024;
+const LOG_LIMIT: u64 = 32 * 1024;
 const UNAVAILABLE: &str = "Runner unavailable or not provisioned for this project.";
 const CANCELLED: &str = "Cancelled";
 const QUARANTINE: &str = "Shutdown unverified. Output discarded. Check local Podman containers.";
@@ -56,7 +57,8 @@ pub async fn run(
     project: String,
     profile: String,
     progress: Progress,
-    personal: bool,
+    role: String,
+    selected_keys: Vec<String>,
 ) -> Result<(String, String), String> {
     crate::projects::require_member(root, &project)?;
     let format = profile_format(&project, &profile)?;
@@ -70,7 +72,7 @@ pub async fn run(
     }
     // The worker owns deregistration even if the originating view is closed.
     tauri::async_runtime::spawn_blocking(move || {
-        let result = execute(&project, &profile, &stop, personal, progress);
+        let result = execute(&project, &profile, &stop, &role, progress, selected_keys);
         let mut active = ACTIVE.lock().map_err(|_| UNAVAILABLE)?;
         active.remove(&project);
         if stop.load(Ordering::Acquire)
@@ -131,12 +133,38 @@ fn read_output(stream: impl Read) -> Result<String, String> {
     String::from_utf8(buf).map_err(|_| "Invalid report encoding.".into())
 }
 
+fn forward_stderr(stderr: impl Read, progress: Progress) {
+    let mut reader = BufReader::new(stderr);
+    let mut line = Vec::new();
+    let mut used = 0u64;
+    while used < LOG_LIMIT {
+        line.clear();
+        let mut bounded = (&mut reader).take((LOG_LIMIT - used).min(1024));
+        let Ok(count) = bounded.read_until(b'\n', &mut line) else { return };
+        if count == 0 { return; }
+        used += count as u64;
+        if line.last() != Some(&b'\n') && count == 1024 {
+            if let Some(channel) = &progress { let _ = channel.send("Runner log contains a long line. Remaining output hidden.".into()); }
+            let _ = std::io::copy(&mut reader, &mut std::io::sink());
+            return;
+        }
+        if let Some(channel) = &progress {
+            let value: String = String::from_utf8_lossy(&line).chars().filter(|ch| !ch.is_control()).collect();
+            let safe = crate::domain::evidence::safe_text(&value);
+            if !safe.is_empty() { let _ = channel.send(safe); }
+        }
+    }
+    if let Some(channel) = &progress { let _ = channel.send("Runner log reached 32 KiB.".into()); }
+    let _ = std::io::copy(&mut reader, &mut std::io::sink());
+}
+
 fn execute(
     project: &str,
     profile: &str,
     stop: &Stop,
-    personal: bool,
+    role: &str,
     progress: Progress,
+    selected_keys: Vec<String>,
 ) -> Result<String, String> {
     let report = |message: &str| {
         if let Some(channel) = &progress {
@@ -144,7 +172,12 @@ fn execute(
         }
     };
     report("Checking pinned image");
-    let id = profiles::image(project, profile, personal)?;
+    let id = profiles::image(project, profile, role)?;
+    let mut selection = Vec::new();
+    if !selected_keys.is_empty() {
+        if !profiles::supports_case_selection(&id) { return Err("The pinned image runs its full suite. Select a case-aware image for targeted execution.".into()); }
+        selection.extend(["--env".to_owned(), format!("PROBEM_CASE_KEYS={}", serde_json::json!(selected_keys))]);
+    }
     let nonce = std::fs::read_to_string("/proc/sys/kernel/random/uuid").map_err(|_| UNAVAILABLE)?;
     let name = format!("axiom-{project}-{}", nonce.trim());
     if stop.load(Ordering::Acquire) {
@@ -180,12 +213,17 @@ fn execute(
             },
             "--timeout=900",
             "--rm",
-            &id,
         ])
+        .args(selection)
+        .arg(&id)
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|_| UNAVAILABLE)?;
     let stdout = child.stdout.take().expect("piped stdout");
+    let stderr = child.stderr.take().expect("piped stderr");
+    let log_progress = progress.clone();
+    thread::spawn(move || forward_stderr(stderr, log_progress));
     let (tx, rx) = std::sync::mpsc::channel();
     thread::spawn(move || {
         let _ = tx.send(read_output(stdout));

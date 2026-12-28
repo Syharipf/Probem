@@ -1,4 +1,3 @@
-import { LocalCI } from "./LocalCI";
 import { adapters, runnerPages } from "./adapters";
 import { Channel } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
@@ -8,7 +7,7 @@ import type { RunnerStatus, StageProps, RunnerImage } from "../stage";
 import "./integrations.css";
 
 type Runner = NonNullable<StageProps["runner"]>;
-function useRunner(runner: Runner, page: string, visible = true) {
+function useRunner(runner: Runner, page: string, visible = true, deviceOnly = false) {
   const [status, setStatus] = useState<RunnerStatus>();
   const [error, fail] = useState("");
   const [refresh, recheck] = useState(0);
@@ -17,7 +16,7 @@ function useRunner(runner: Runner, page: string, visible = true) {
     let active = true;
     setStatus(undefined);
     fail("");
-    runner("status", adapters[page].profile!)
+    runner(deviceOnly ? "device_status" : "status", adapters[page].profile!)
       .then((result) => {
         if (active && result) setStatus(result);
       })
@@ -27,7 +26,7 @@ function useRunner(runner: Runner, page: string, visible = true) {
     return () => {
       active = false;
     };
-  }, [runner, page, visible, refresh]);
+  }, [runner, page, visible, refresh, deviceOnly]);
   return { status, error, check: () => recheck((n) => n + 1) };
 }
 
@@ -51,15 +50,16 @@ function Profile({
   choices,
   runner,
   page,
-  role,
+  canManage,
   go,
   visible,
   busy,
-}: Pick<StageProps, "page" | "role" | "go" | "visible" | "busy"> & {
+}: Pick<StageProps, "page" | "go" | "visible" | "busy"> & {
   runner: Runner;
   choices: RunnerImage[];
+  canManage: boolean;
 }) {
-  const info = useRunner(runner, page, visible);
+  const info = useRunner(runner, page, visible, canManage);
   const [image, edit] = useState("");
   const [pending, wait] = useState(false);
   const [error, fail] = useState("");
@@ -86,61 +86,73 @@ function Profile({
     }
   }
   return (
-    <section className="integrationProfile">
-      <div className="reqHeader">
-        <h2>{page}</h2>
-        <button onClick={() => go(page)}>
+    <section
+      aria-label={`${page} configuration`}
+      className="integrationRunnerDetail"
+    >
+      <div className="integrationRunnerStatus">
+        <RunnerInfo {...info} />
+        <button type="button" onClick={() => go(page)}>
           Open {page}
           <ArrowUpRight />
         </button>
       </div>
-      <RunnerInfo {...info} />
       {status?.pin && (
-        <div className="runnerPin">
-          {status.source === "administrator" ? "Administrator" : "Personal"}{" "}
-          image · {byId.get(status.pin) ?? "ID"} <code>{status.pin}</code>
-        </div>
+        <dl className="runnerPin">
+          <dt>Pinned image</dt>
+          <dd>
+            {byId.get(status.pin) && <strong>{byId.get(status.pin)}</strong>}
+            <code>{status.pin}</code>
+          </dd>
+          {status.source === "administrator" && (
+            <dd className="runnerPinSource">Managed by administrator</dd>
+          )}
+        </dl>
       )}
-      {role === "personal" && status?.source !== "administrator" && (
+      {canManage && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void configure("pin");
           }}
         >
-          {choices.length > 0 && (
-            <div className="imageChoice">
-              Installed image
-              <Picker
-                label={page + " image"}
-                options={ids}
-                value={byId.has(image) ? image : ""}
+          <div className="integrationImageFields">
+            {choices.length > 0 && (
+              <div className="imageChoice">
+                Installed image
+                <Picker
+                  label="Installed image"
+                  options={ids}
+                  value={byId.has(image) ? image : ""}
+                  disabled={pending || busy}
+                  onChange={edit}
+                  display={(id) => `${byId.get(id)} (${id.slice(0, 12)})`}
+                  placeholder="Select a local image"
+                  searchable
+                />
+              </div>
+            )}
+            <label>
+              Local image ID
+              <input
+                value={image}
                 disabled={pending || busy}
-                onChange={edit}
-                display={(id) => byId.get(id) + " · " + id.slice(0, 12)}
-                placeholder="Select a local image"
-                searchable
+                placeholder="64 hexadecimal characters"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => edit(e.target.value)}
               />
-            </div>
-          )}
-          <label>
-            Local image ID
-            <input
-              value={image}
-              disabled={pending || busy}
-              placeholder="64 hexadecimal characters"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => edit(e.target.value)}
-            />
-          </label>
+            </label>
+          </div>
           <footer>
             <small>
               {choices.length
-                ? "Verify the ID before approving."
-                : "Use a full image ID from podman images --no-trunc without sha256:."}
+                ? "Pin only images you trust."
+                : (
+                  <>Use the full ID from <code>podman images --no-trunc</code>, without <code>sha256:</code>.</>
+                )}
             </small>
-            {status?.source === "personal" && (
+            {status?.source === "device" && (
               <button
                 type="button"
                 disabled={pending || busy}
@@ -171,12 +183,14 @@ function Profile({
 
 export function Integrations(props: StageProps) {
   const { runner, role, go, images } = props;
+  const canManage = role === "personal" || role === "owner";
+  const canCheck = canManage || role === "lead" || role === "tester";
   const [selected, select] = useState(props.preferredRunner ?? runnerPages[0]);
   const [choices, list] = useState<RunnerImage[]>([]);
   const [error, fail] = useState("");
   const [generation, reload] = useState(0);
   useEffect(() => {
-    if (!images || role !== "personal") return;
+    if (!images || !canManage) return;
     let active = true;
     fail("");
     list([]);
@@ -190,67 +204,65 @@ export function Integrations(props: StageProps) {
     return () => {
       active = false;
     };
-  }, [images, role, generation]);
+  }, [images, canManage, generation]);
   return (
     <section className="execPage integrationSettings">
-      <h1>Integrations</h1>
-      <p>
-        Local settings apply to this project on this computer. Report imports
-        work without a runner.
-      </p>
+      <header className="integrationPageHeader">
+        <h1>Tools &amp; Integrations</h1>
+        {runner && role === "personal" && (
+          <button type="button" onClick={() => go("HTTP Client")}>
+            Open HTTP client <ArrowUpRight />
+          </button>
+        )}
+      </header>
       {!runner ? (
         <p className="execContext">
-          Open a project folder in the desktop app to configure local tools.
+          Open a desktop project with a personal or installation owner session to configure runners for this device.
         </p>
+      ) : !canCheck ? (
+        <p className="execContext">Switch to a personal or installation owner session to manage device runner images.</p>
       ) : (
         <>
-          {role === "personal" && (
-            <section className="integrationProfile">
-              <div className="reqHeader">
-                <h2>HTTP client</h2>
-                <button onClick={() => go("HTTP Client")}>
-                  Open HTTP Client <ArrowUpRight />
+          <section className="integrationRunners">
+            <header className="integrationSectionHeader">
+              <h2>Local test runners</h2>
+              {canManage && (
+                <button type="button" onClick={() => reload((n) => n + 1)}>
+                  <RefreshCw />
+                  Refresh images
                 </button>
+              )}
+            </header>
+            {error && <p role="alert">{error}</p>}
+            <p className="integrationHint">
+              {canManage
+                ? "Pin an image once for your projects on this device. Runs use Podman without network access."
+                : "Your role can check the administrator-approved runner for the open project."}
+            </p>
+            <div className="integrationRunnerWork">
+              <div className="integrationRunnerNav" role="group" aria-label="Test runner">
+                {runnerPages.map((page) => (
+                  <button
+                    type="button"
+                    key={page}
+                    aria-pressed={selected === page}
+                    disabled={props.busy}
+                    onClick={() => select(page)}
+                  >
+                    {page}
+                  </button>
+                ))}
               </div>
-              <p>
-                Built in · Send requests to a local HTTP service and record the
-                status and duration.
-              </p>
-            </section>
-          )}
-          <div className="reqHeader">
-            <h2>Isolated test runners</h2>
-            {role === "personal" && (
-              <button onClick={() => reload((n) => n + 1)}>
-                <RefreshCw />
-                Refresh images
-              </button>
-            )}
-          </div>
-          {error && <p role="alert">{error}</p>}
-          <p>
-            Each Linux Podman image contains its own test suite and local
-            target. Runs have no external network access. Only pin images you
-            trust.
-          </p>
-          <div className="imageChoice">
-            Test runner
-            <Picker
-              label="Test runner"
-              options={runnerPages}
-              value={selected}
-              onChange={select}
-              disabled={props.busy}
-            />
-          </div>
-          <Profile
-            choices={choices}
-            key={selected}
-            {...props}
-            runner={runner}
-            page={selected}
-          />
-          <LocalCI {...props} />
+              <Profile
+                choices={choices}
+                key={selected}
+                {...props}
+                runner={runner}
+                page={selected}
+                canManage={canManage}
+              />
+            </div>
+          </section>
         </>
       )}
     </section>
@@ -262,6 +274,8 @@ type Controls = Pick<StageProps, "page" | "act" | "go" | "visible"> & {
   running: boolean;
   setRunning: (value: boolean) => void;
   blocked: boolean;
+  context?: { environmentId?: string; deviceId?: string; runId?: string };
+  mappingKeys?: { key: string; label: string }[];
 };
 export function RunnerControls({
   page,
@@ -272,9 +286,13 @@ export function RunnerControls({
   running,
   setRunning,
   blocked,
+  context,
+  mappingKeys,
 }: Controls) {
   const info = useRunner(runner, page, visible);
   const [lines, log] = useState<string[]>([]);
+  const [selection, setSelection] = useState<string[]>([]);
+  const targeted = info.status?.caseSelection ? selection.filter(key => mappingKeys?.some(row => row.key === key)) : [];
   async function run() {
     if (blocked || running || !info.status?.ready) return;
     setRunning(true);
@@ -283,6 +301,8 @@ export function RunnerControls({
     channel.onmessage = (message) => log((prev) => [...prev, message]);
     try {
       const ok = await act("run", {
+        ...context,
+        ...(targeted.length ? { selectedKeys: targeted } : {}),
         profile: adapters[page].profile!,
         progress: channel,
       });
@@ -298,6 +318,20 @@ export function RunnerControls({
     <section className="localRun">
       <h2>Local run</h2>
       <RunnerInfo {...info} />
+      <details>
+        <summary>Runner command</summary>
+        <code>podman run --pull=never --network=none --read-only --timeout=900 --rm &lt;pinned-image&gt;</code>
+        <p>The desktop runner adds process, memory, user and filesystem restrictions.</p>
+      </details>
+      {!!info.status?.caseSelection && !!mappingKeys?.length && <details>
+        <summary>Case selection · {targeted.length ? targeted.length + " selected" : "Full suite"}</summary>
+        {mappingKeys.map(row => <label className="check" key={row.key}>
+          <input type="checkbox" checked={targeted.includes(row.key)} disabled={blocked || running ||
+            targeted.length >= 50 && !targeted.includes(row.key)}
+            onChange={event => setSelection(event.target.checked ? [...targeted, row.key] : targeted.filter(key => key !== row.key))} />
+          {row.label} · {row.key}
+        </label>)}
+      </details>}
       {lines.length > 0 && (
         <ol role="log" className="runnerLog">
           {lines.map((line, i) => (
@@ -311,8 +345,8 @@ export function RunnerControls({
           <button onClick={() => act("cancel")}>Cancel run</button>
         ) : (
           <>
-            <button onClick={() => go("Integrations")}>
-              Project integrations
+            <button onClick={() => go("Tools & Integrations")}>
+              Tools &amp; Integrations
             </button>
             <button
               className="primary"

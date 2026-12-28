@@ -1,11 +1,15 @@
 import { hosted, useLiveVersion } from "../../hosted";
 import { adapters } from "../execution/adapters";
-import { StageDownloads } from "../StageDownloads";
+import { browserDownload, StageDownloads } from "../StageDownloads";
+import { downloadTrace } from "./traceExport";
+import { canApprove, canTest } from "../stage";
 import { Overview } from "../Overview";
 import { StageHost, isStagePage } from "../StageHost";
 import { AccountMenu } from "../AccountMenu";
-import type { Payload, Session } from "../../workspace";
+import type { EventRow, Payload, Session } from "../../workspace";
+import { showToast } from "../../toasts";
 import { PlanPage, type Draft } from "../planning/PlanPage";
+import { PlanningOverview } from "../planning/PlanningOverview";
 import { sectionFor, sections, type PlanSection } from "../planning/sections";
 import { ScopeEditor } from "../planning/ScopeEditor";
 import { Traceability } from "./Traceability";
@@ -14,7 +18,7 @@ import { Testability } from "./Testability";
 import { Risks } from "./Risks";
 import { Acceptance } from "./Acceptance";
 import { Picker } from "./Picker";
-import { useCallback, useState, useMemo, useRef, useEffect } from "react";
+import { Fragment, useCallback, useId, useState, useMemo, useRef, useEffect } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -24,12 +28,10 @@ import {
   FilePlus2,
   Paperclip,
   Plus,
-  Search,
   Upload,
   X,
 } from "lucide-react";
 import {
-  kinds,
   priorities,
   statuses,
   type Requirement,
@@ -47,8 +49,40 @@ import {
   type Store,
   type RecordSet,
 } from "./model";
+import { reviewImport, type ImportRow } from "./importReview";
 import { Insights } from "./Insights";
+import { coverageIndex, emptyFilters, filterRows } from "./filters";
+import { BulkProperties, RequirementFilters } from "./RequirementFilters";
 import { Editor } from "./Editor";
+import { RequirementAttachments } from "./RequirementAttachments";
+
+function deletionBlockers(data: RecordSet, ids: number[]) {
+  const targets = new Set(ids);
+  const blockers: string[] = [];
+  const state = data.workspace.state;
+  if (state.scope?.requirements.some((id) => targets.has(id)))
+    blockers.push("Scope & Objectives");
+  for (const row of data.items) {
+    if (!targets.has(row.id) && row.dependencies?.some((id) => targets.has(id)))
+      blockers.push(code(row.id) + " · " + row.title);
+    if (!targets.has(row.id) && row.clarifications?.some((q) => q.requirementIds?.some((id) => targets.has(id))))
+      blockers.push("Shared questions · " + code(row.id));
+  }
+  for (const [section, rows] of Object.entries(data.planning ?? {}))
+    for (const row of rows)
+      if (targets.has(Number(row.techniqueRequirement)) ||
+        row.requirementIds?.split(",").some(id => targets.has(Number(id))))
+        blockers.push("Planning · " + (sections[section as PlanSection]?.title ?? section) + " · " + row.title);
+  for (const test of data.cases)
+    if (targets.has(test.req)) blockers.push("Test case · " + test.title);
+  for (const row of state.planning?.mitigation ?? [])
+    if (targets.has(Number(row.risk?.split(":")[0])))
+      blockers.push("Risk Mitigation · " + row.title);
+  for (const [section, rows] of Object.entries(state.catalog ?? {}))
+    for (const row of rows)
+      if (targets.has(Number(row.req))) blockers.push(section + " · " + row.title);
+  return blockers;
+}
 
 type Edit = { id?: number; draft: RequirementFields };
 type Props = {
@@ -60,10 +94,13 @@ type Props = {
   store: Store;
   project: string;
   session?: Session;
-  changeSession: (session?: Session) => void;
+  changeSession: (session?: Session, signedOut?: boolean) => void;
+  otherDrafts: () => boolean;
   accountSlot: HTMLDivElement | null;
   projectId?: string;
   guard: (dirty: boolean) => void;
+  activityId: string;
+  onActivity: (projectId: string, projectName: string, events: EventRow[]) => void;
 };
 const columns: [SortKey, string][] = [
   ["id", "ID"],
@@ -87,9 +124,13 @@ export function Register({
   projectId,
   session,
   changeSession,
+  otherDrafts,
   guard,
+  activityId,
+  onActivity,
 }: Props) {
   const [data, setData] = useState<RecordSet>();
+  const notify = showToast;
   const [focusRequirement, focus] = useState<number>();
   const criteria = view === "Acceptance Criteria";
   const projectRisks = view === "Risk Register";
@@ -143,30 +184,30 @@ export function Register({
     questionDraft ||
     caseDraft;
   const pendingDraft = existingDraft || stageDrafts.length > 0;
-  const [query, search] = useState("");
-  const [status, filterStatus] = useState("");
-  const [priority, filterPriority] = useState("");
-  const [kind, filterKind] = useState("");
-  const [archived, archiveView] = useState(false);
+  const [filters, setFilters] = useState(emptyFilters);
+  const { archived } = filters;
+  const filterStorage = projectId
+    ? JSON.stringify(["probem.requirements.filters", projectId, session?.username ?? store.role])
+    : undefined;
   const [sort, order] = useState<{ key: SortKey; direction: number }>({
     key: "id",
     direction: -1,
   });
+  const deleteTitle = useId();
+  const [review, setReview] = useState<{ ids: number[]; version?: number }>();
   const [selection, select] = useState<number[]>([]);
   const [editing, setEditing] = useState<Edit>();
   const [error, fail] = useState("");
   const [lastExport, setLastExport] = useState("");
-  const [message, notify] = useState("");
   const [busy, wait] = useState(false);
   const [charts, showCharts] = useState(true);
-  const [pendingImport, preview] = useState<RequirementFields[]>();
+  const [pendingImport, preview] = useState<ReturnType<typeof reviewImport>>();
+  const [unused, setUnused] = useState<Record<string, number>>();
   const [discard, confirmDiscard] = useState(false);
   const saving = useRef(false);
   useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => notify(""), 3200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
+    if (data) onActivity(activityId, project, data.workspace.history);
+  }, [activityId, data?.workspace.history, onActivity, project]);
   useEffect(() => {
     let active = true;
     store
@@ -199,49 +240,28 @@ export function Register({
   }, [data, busy, error]);
   const all = data?.items ?? [];
   const record = all.find((r) => r.id === editing?.id);
+  const [comment, setComment] = useState("");
   const dirty =
     !!editing &&
     JSON.stringify(editing.draft) !== JSON.stringify(fields(record));
   useEffect(() => {
-    guard(dirty || busy || pendingDraft);
+    guard(dirty || !!comment || busy || pendingDraft);
     return () => guard(false);
-  }, [dirty, busy, guard, pendingDraft]);
-  const rows = useMemo(() => {
-    const term = query.toLowerCase().trim();
-    return all
-      .filter(
-        (r) =>
-          !!r.archived === archived &&
-          (!status || r.status === status) &&
-          (!priority || r.priority === priority) &&
-          (!kind || r.kind === kind) &&
-          (!term ||
-            [
-              code(r.id),
-              r.title,
-              r.description,
-              r.module,
-              r.assignee,
-              r.feature,
-              r.category,
-              r.sourceType,
-              ...(r.tags ?? []),
-              r.source,
-            ].some((v) => v?.toLowerCase().includes(term))),
-      )
-      .sort((a, b) => compare(a, b, sort.key) * sort.direction);
-  }, [all, query, status, priority, kind, archived, sort]);
+  }, [dirty, comment, busy, guard, pendingDraft]);
+  const coverage = useMemo(() => coverageIndex(data), [data]);
+  const rows = useMemo(() =>
+    filterRows(all, filters, coverage)
+      .sort((a, b) => compare(a, b, sort.key) * sort.direction),
+    [all, filters, coverage, sort],
+  );
   const selected = rows
     .filter((r) => selection.includes(r.id))
     .map((r) => r.id);
   const checked = selected.length === rows.length && !!rows.length;
   const mutable = data && !data.locked;
-  const blocked = busy || dirty;
+  const blocked = busy || dirty || !!comment;
   function reset() {
-    search("");
-    filterKind("");
-    filterPriority("");
-    filterStatus("");
+    setFilters(emptyFilters);
     select([]);
   }
   function open(r?: Requirement) {
@@ -253,11 +273,12 @@ export function Register({
     confirmDiscard(false);
   }
   function close() {
-    if (dirty && !discard) {
+    if ((dirty || comment) && !discard) {
       confirmDiscard(true);
       return;
     }
     setEditing(undefined);
+    setComment("");
     confirmDiscard(false);
     fail("");
   }
@@ -283,7 +304,7 @@ export function Register({
     await run(async () => {
       const id = await store.save(editing.draft, editing.id);
       // A successful insert must never leave the form bound to the saved record.
-      if (!editing.id) setEditing({ draft: fields() });
+      if (!editing.id) setEditing({ id, draft: editing.draft });
       const next = await refreshSaved();
       const saved = next.items.find((r) => r.id === id);
       if (!saved)
@@ -292,11 +313,12 @@ export function Register({
       setEditing((previous) =>
         previous?.draft === editing.draft
           ? { id, draft: fields(saved) }
-          : previous,
+          : previous?.id === id && previous.draft.status === editing.draft.status
+            ? { ...previous, draft: { ...previous.draft, status: saved.status } }
+            : previous,
       );
       if (!editing.id) {
         focus(id);
-        archiveView(false);
         reset();
         notify(code(id) + " created");
       }
@@ -314,20 +336,31 @@ export function Register({
     });
   }
   async function pickImport() {
-    const rows = await store.file?.<RequirementFields[]>(
+    const rows = await store.file?.<ImportRow[]>(
       "import_requirements_file",
     );
-    if (rows?.length) preview(rows);
+    if (rows?.length) preview(reviewImport(rows, all, data?.version));
+  }
+  async function scanUnused() {
+    const files = await store.file?.<Record<string, number>>("unused_attachments");
+    if (files && Object.keys(files).length) setUnused(files);
+    else notify("No unused attachments found.");
+  }
+  async function cleanup() {
+    if (!unused || editing || pendingDraft) return;
+    const deleted = await store.file?.<number>("delete_unused_attachments", { files: unused });
+    setUnused(undefined);
+    notify("Deleted " + deleted + " of " + Object.keys(unused).length + " unused files.");
   }
   async function confirmImport() {
     if (!pendingImport || !store.importRows) return;
-    await store.importRows(pendingImport);
+    if (pendingImport.version !== data?.version || !pendingImport.items.length) return;
+    await store.importRows(pendingImport.items);
     preview(undefined);
     setData(await store.read());
     reset();
-    archiveView(false);
     setEditing(undefined);
-    notify(pendingImport.length + " imported");
+    notify(pendingImport.items.length + " imported");
   }
   function exportFile(format: string) {
     if (!format) return;
@@ -373,7 +406,7 @@ export function Register({
         return false;
       }
     }
-    if (["restore", "revise"].includes(op) && (dirty || pendingDraft)) {
+    if (["restore", "revise"].includes(op) && (dirty || comment || pendingDraft)) {
       fail("Save or discard changes before changing revisions.");
       return false;
     }
@@ -399,14 +432,36 @@ export function Register({
     });
     return ok && !cancelled;
   }
-  const remoteVersion = useLiveVersion(session?.token, store.file);
+  const remoteVersion = useLiveVersion(session?.token, store.accounts ?? store.file);
   const behind =
     remoteVersion !== undefined && data && remoteVersion > (data.version ?? 0);
   useEffect(() => {
-    if (behind && !busy && !editing && !pendingDraft && !error)
+    if (busy || editing || pendingDraft || pendingImport || review) return;
+    if (behind && !error) {
       void command("read");
-  }, [behind, busy, editing, pendingDraft, error, remoteVersion]);
+    } else if (hosted && error && (!data || behind)) {
+      const timer = window.setTimeout(() => void command("read"), 3000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [behind, busy, editing, pendingDraft, pendingImport, error, remoteVersion, data, review]);
   if (!data) return <div role="status">{error || "Loading requirements…"}</div>;
+  const canDelete = ["lead", "owner"].includes(store.role) && mutable && !data.workspace.state.approved;
+  const deleteBlocked = blocked || pendingDraft || !!pendingImport;
+  const blockers = review ? deletionBlockers(data, review.ids) : [];
+  const stale = behind || review?.version !== data.version;
+  async function removeSelected() {
+    if (!review || !canDelete || deleteBlocked || stale || blockers.length) return;
+    await run(async () => {
+      await store.command("requirement_delete", { ids: review.ids, version: review.version });
+      setReview(undefined);
+      select([]);
+      setEditing(undefined);
+      confirmDiscard(false);
+      focus(undefined);
+      setData(await refreshSaved());
+      notify(review.ids.length + " deleted");
+    });
+  }
   const shared = {
     items: all,
     selected: focusRequirement,
@@ -421,16 +476,15 @@ export function Register({
     <>
       {hosted && remoteVersion === undefined && (
         <p role="status">
-          Connecting to the workspace… Reload to sign in again if your session
-          expired.
+          Connecting to live updates…
         </p>
       )}
-      {behind && error && !editing && !pendingDraft && (
+      {behind && error && !editing && !pendingDraft && !pendingImport && (
         <button disabled={busy} onClick={() => void command("read")}>
           Reload latest version
         </button>
       )}
-      {behind && (editing || pendingDraft) && (
+      {behind && (editing || pendingDraft || pendingImport) && (
         <p role="status">
           New changes available. Copy your draft before closing the editor to
           load the latest version.
@@ -444,12 +498,15 @@ export function Register({
           session={session}
           request={store.accounts ?? store.file}
           change={changeSession}
+          otherDrafts={otherDrafts}
           disabled={blocked || pendingDraft}
         />
       )}
       {[...mountedPages].map((page) => (
         <StageHost
-          file={hosted && page === "MCP" ? store.accounts : store.file}
+          file={hosted && (page === "MCP" || page === "My Access") ? store.accounts : store.file}
+          projectKey={projectId ?? project}
+          loadCoverageTrend={store.loadCoverageTrend}
           images={store.images}
           preferredRunner={preferredRunner}
           runner={store.runner}
@@ -464,10 +521,10 @@ export function Register({
           go={go}
           mark={mark}
           guarded={
-            dirty || existingDraft || stageDrafts.some((v) => v !== page)
+            dirty || !!comment || existingDraft || stageDrafts.some((v) => v !== page)
           }
           error={error}
-          message={message}
+          message=""
           exportPath={page === "Reports" ? lastExport : ""}
           dismissExport={() => setLastExport("")}
         />
@@ -478,7 +535,7 @@ export function Register({
           close={() => setReport()}
           project={project}
           workspace={data.workspace}
-          dirty={dirty || pendingDraft || busy}
+          dirty={blocked || pendingDraft}
           download={
             store.file
               ? (filename, contents) =>
@@ -501,6 +558,11 @@ export function Register({
         <Acceptance
           {...shared}
           writing={writing}
+          cases={data.cases}
+          attempts={data.attempts}
+          build={data.build}
+          create={(payload) => command("case", payload)}
+          file={store.file}
           save={(id, criteria) => updateAnalysis(id, { criteria })}
         />
       </div>
@@ -511,6 +573,18 @@ export function Register({
             project={project}
             {...shared}
             writing={writingRisk}
+            cases={data.cases}
+            accept={canApprove(store.role) ? (id, riskId, reason, until) =>
+              command("risk_accept", { id, riskId, reason, until }) : undefined}
+            endorse={["lead", "pm", "owner"].includes(store.role) ? (id, riskId, note) =>
+              command("risk_endorse", { id, riskId, note }) : undefined}
+            fromDefect={canTest(store.role) ? (defectId) =>
+              command("risk_from_defect", { defectId }) : undefined}
+            defects={data.defects.flatMap((defect) => {
+              if (defect.severity !== "High" && defect.severity !== "Critical") return [];
+              const test = data.cases.find((entry) => entry.id === defect.case);
+              return test ? [{ id: defect.id, title: defect.title, severity: defect.severity, requirement: test.req }] : [];
+            })}
             save={(id, risks) => updateAnalysis(id, { risks })}
           />
         </div>
@@ -520,6 +594,12 @@ export function Register({
           <Testability
             {...shared}
             writing={writingAssessment}
+            clarify={async (id) => {
+              if (!await updateAnalysis(id, { clarifyBlocker: true })) return false;
+              focus(id);
+              go("Clarifications");
+              return true;
+            }}
             save={(id, testability) => updateAnalysis(id, { testability })}
           />
         </div>
@@ -531,11 +611,24 @@ export function Register({
             project={project}
             {...shared}
             writing={writingQuestion}
+            exportDecisions={async (filename, contents) => {
+              if (store.file) await store.file("download_stage", { filename, contents });
+              else browserDownload(filename, contents, "text/csv;charset=utf-8");
+            }}
+            reply={(id, questionId, text) => updateAnalysis(id, { clarificationReply: { questionId, text } })}
+            promote={(id, questionId) => updateAnalysis(id, { promoteClarification: questionId })}
             save={(id, clarifications) =>
               updateAnalysis(id, { clarifications })
             }
           />
         </div>
+      )}
+      {(section || planning) && (
+        <PlanningOverview data={data} section={section ?? "scope"}
+          role={store.role} busy={busy} dirty={blocked || pendingDraft}
+          command={command} navigate={go}
+          download={store.file ? (filename, contents) => store.file!("download_stage", { filename, contents }) : undefined}
+        />
       )}
       {section && (
         <PlanPage
@@ -545,6 +638,10 @@ export function Register({
           busy={busy}
           temporary={!hosted && !store.file}
           error={error}
+          createCase={(payload) => command("case",payload)}
+          reportDraft={setReport}
+          reviewCriteria={section === "criteria" && canTest(store.role)}
+          approveWaiver={canApprove(store.role)}
           draft={drafts[section]}
           change={(draft) => {
             fail("");
@@ -592,11 +689,13 @@ export function Register({
             showDetails={showDetails}
             inspect={(r) => {
               reset();
-              archiveView(false);
               open(r);
               showDetails();
             }}
             canInspect={!blocked}
+            loadPrevious={store.loadPrevious}
+            spreadsheet={!!store.file}
+            exportMatrix={async (format, rows) => { await downloadTrace(format, data, rows, project, store.file); }}
             add={(test) =>
               run(async () => {
                 await store.addCase(test);
@@ -660,11 +759,19 @@ export function Register({
               <>
                 {mutable && (
                   <button
-                    disabled={blocked}
+                    disabled={blocked || !!pendingImport || !!unused || pendingDraft}
                     onClick={() => void run(pickImport)}
                   >
                     <Upload />
                     Import
+                  </button>
+                )}
+                {(["lead", "owner"].includes(store.role) || store.role === "personal") && (
+                  <button
+                    disabled={busy || !!editing || pendingDraft || !!pendingImport || !!unused}
+                    onClick={() => void run(scanUnused)}
+                  >
+                    <Paperclip /> Find unused files
                   </button>
                 )}
                 <Picker
@@ -710,26 +817,42 @@ export function Register({
             </button>
           </div>
         )}
-        {message && (
-          <div className="reqNotice" role="status">
-            {message}
-            <button aria-label="Dismiss" onClick={() => notify("")}>
-              <X />
+        {unused && (
+          <div className="importReview" role="region" aria-label="Unused files">
+            <b>Permanently delete {Object.keys(unused).length} unused files?</b>
+            <p>These local files have no active, archived, evidence or snapshot references. Close other editors before deleting. This cannot be undone.</p>
+            <ul style={{ maxHeight: 210, overflowY: "auto" }}>
+              {Object.entries(unused).map(([id, bytes]) => (
+                <li key={id}>{id.slice(33)} · {bytes.toLocaleString()} bytes · {id.slice(0, 8)}</li>
+              ))}
+            </ul>
+            <button disabled={busy || !!editing || pendingDraft} onClick={() => void run(cleanup)}>
+              Delete permanently
             </button>
+            <button disabled={busy} onClick={() => setUnused(undefined)}>Cancel</button>
           </div>
         )}
         {pendingImport && (
-          <div className="importReview">
-            <b>Import {pendingImport.length} requirements?</b>
-            <p>This adds new records. Existing titles are not merged.</p>
-            <ul>
-              {pendingImport.slice(0, 5).map((r, i) => (
-                <li key={i}>{r.title}</li>
+          <div className="importReview" role="region" aria-label="Import preview">
+            <b>{pendingImport.created} new · {pendingImport.items.length - pendingImport.created} updates · {pendingImport.preview.length - pendingImport.items.length} skipped</b>
+            <p>Check IDs against this project. Blank IDs create records. Blank cells keep existing values.</p>
+            <ol style={{ maxHeight: 240, overflowY: "auto" }}>
+              {pendingImport.preview.map(({ id, title, action, changed }, i) => (
+                <li key={i}>
+                  {action} · {id ? code(id) + " · " : ""}{title}
+                  {changed && (
+                    <details>
+                      <summary>View changes ({changed.length})</summary>
+                      <ul>{changed.map((text) => <li key={text}>{text}</li>)}</ul>
+                    </details>
+                  )}
+                </li>
               ))}
-            </ul>
+            </ol>
+            {pendingImport.version !== data.version && <p role="alert">Project changed. Cancel and import again.</p>}
             <button
               className="primary"
-              disabled={busy || dirty}
+              disabled={blocked || pendingDraft || behind || !mutable || !pendingImport.items.length || pendingImport.version !== data.version}
               onClick={() => void run(confirmImport)}
             >
               Confirm import
@@ -741,72 +864,23 @@ export function Register({
         )}
         {charts && <Insights items={rows} />}
         {all.length > 0 && (
-          <div className="reqToolbar">
-            <label className="reqSearch">
-              <Search />
-              <input
-                aria-label="Search requirements"
-                placeholder="Search ID, title, module, tag…"
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  search(e.target.value);
-                  select([]);
-                }}
-              />
-            </label>
-            <Picker
-              label="Type filter"
-              value={kind}
-              options={kinds}
-              placeholder="All types"
-              clear
-              onChange={(v) => {
-                filterKind(v);
-                select([]);
-              }}
-            />
-            <Picker
-              label="Priority filter"
-              value={priority}
-              options={priorities}
-              placeholder="All priorities"
-              clear
-              onChange={(v) => {
-                filterPriority(v);
-                select([]);
-              }}
-            />
-            <Picker
-              label="Status filter"
-              value={status}
-              options={statuses}
-              placeholder="All statuses"
-              clear
-              onChange={(v) => {
-                filterStatus(v);
-                select([]);
-              }}
-            />
-            <Picker
-              label="Show records"
-              value={archived ? "Archived" : "Active"}
-              options={["Active", "Archived"]}
-              onChange={(v) => {
-                archiveView(v === "Archived");
-                select([]);
-              }}
-            />
-            {(query || status || kind || priority) && (
-              <button onClick={reset}>Clear filters</button>
-            )}
-          </div>
+          <RequirementFilters
+            key={filterStorage}
+            storageKey={filterStorage}
+            items={all}
+            filters={filters}
+            apply={(value) => {
+              setFilters(value);
+              select([]);
+            }}
+          />
         )}
         {selected.length > 0 && (
           <div className="bulk">
             <b>{selected.length} selected</b>
             {mutable && !archived && (
               <>
+                <BulkProperties items={all} disabled={blocked} bulk={bulk} />
                 <Picker
                   disabled={blocked}
                   label="Change status"
@@ -835,8 +909,68 @@ export function Register({
                 {archived ? "Restore" : "Archive"}
               </button>
             )}
+            {["lead", "owner"].includes(store.role) && (
+              <>
+                <button
+                  className="deleteRequirements"
+                  disabled={!canDelete || deleteBlocked || !!behind}
+                  onClick={() => {
+                    fail("");
+                    setReview({ ids: selected, version: data.version });
+                  }}
+                >
+                  Delete permanently
+                </button>
+                {!canDelete ? (
+                  <span>Approved requirements cannot be deleted.</span>
+                ) : (dirty || pendingDraft || pendingImport) && (
+                  <span>Finish or discard drafts and imports before deleting.</span>
+                )}
+              </>
+            )}
             <button onClick={() => select([])}>Clear selection</button>
           </div>
+        )}
+        {review && (
+          <dialog
+            className="requirementDeletion"
+            aria-labelledby={deleteTitle}
+            ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+            onCancel={(event) => {
+              if (busy) event.preventDefault();
+              else setReview(undefined);
+            }}
+          >
+            <h2 id={deleteTitle}>Permanently delete {review.ids.length} selected?</h2>
+            <ul>
+              {all.filter((row) => review.ids.includes(row.id)).map((row) => (
+                <li key={row.id}>{code(row.id)} · {row.title}</li>
+              ))}
+            </ul>
+            <p>
+              This cannot be undone. Criteria, risks, clarifications and links within
+              the selection will be removed. Other records, files on disk, snapshots
+              and backups stay unchanged.
+            </p>
+            {blockers.length > 0 && (
+              <>
+                <strong>Remove these references first. Nothing will be deleted.</strong>
+                <ul>{blockers.map((item, i) => <li key={i}>{item}</li>)}</ul>
+              </>
+            )}
+            {stale && <p role="alert">The project changed. Cancel and review the latest version.</p>}
+            {error && <p role="alert">{error}</p>}
+            <div className="reqButtons">
+              <button disabled={busy} onClick={() => setReview(undefined)}>Cancel</button>
+              <button
+                className="deleteRequirements"
+                disabled={!canDelete || deleteBlocked || !!stale || blockers.length > 0}
+                onClick={() => void removeSelected()}
+              >
+                Delete permanently
+              </button>
+            </div>
+          </dialog>
         )}
         {!rows.length ? (
           <div className="reqEmpty">
@@ -863,7 +997,7 @@ export function Register({
             )}
           </div>
         ) : (
-          <div className="tableScroll">
+          <div className="tableScroll" role="region" aria-label="Requirement results" tabIndex={0}>
             <table aria-label="Requirements">
               <thead>
                 <tr>
@@ -882,35 +1016,44 @@ export function Register({
                     />
                   </th>
                   {columns.map(([key, label]) => (
-                    <th
-                      key={key}
-                      aria-sort={
-                        sort.key !== key
-                          ? "none"
-                          : sort.direction === 1
-                            ? "ascending"
-                            : "descending"
-                      }
-                    >
-                      <button
-                        onClick={() =>
-                          order({
-                            key,
-                            direction: sort.key === key ? -sort.direction : 1,
-                          })
+                    <Fragment key={key}>
+                      <th
+                        aria-sort={
+                          sort.key !== key
+                            ? "none"
+                            : sort.direction === 1
+                              ? "ascending"
+                              : "descending"
                         }
                       >
-                        {label}
-                        {sort.key !== key ? (
-                          <ArrowUpDown />
-                        ) : sort.direction === 1 ? (
-                          <ArrowUp />
-                        ) : (
-                          <ArrowDown />
-                        )}
-                      </button>
-                    </th>
+                        <button
+                          onClick={() =>
+                            order({
+                              key,
+                              direction: sort.key === key ? -sort.direction : 1,
+                            })
+                          }
+                        >
+                          {label}
+                          {sort.key !== key ? (
+                            <ArrowUpDown />
+                          ) : sort.direction === 1 ? (
+                            <ArrowUp />
+                          ) : (
+                            <ArrowDown />
+                          )}
+                        </button>
+                      </th>
+                      {key === "title" && (
+                        <th scope="col" className="requirementAttachmentsHeader">
+                          Attachments
+                        </th>
+                      )}
+                    </Fragment>
                   ))}
+                  <th className="requirementCounts" scope="col" title="Acceptance criteria · Test cases · Defects in this revision">
+                    AC · Tests · Defects
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -943,8 +1086,17 @@ export function Register({
                         title={r.title}
                       >
                         <span>{r.title}</span>
-                        {!!r.attachments?.length && <Paperclip />}
                       </button>
+                    </td>
+                    <td
+                      className="requirementAttachments"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <RequirementAttachments
+                        attachments={r.attachments ?? []}
+                        file={store.file}
+                        label={code(r.id) + " · " + r.title}
+                      />
                     </td>
                     <td>{r.kind}</td>
                     <td>{r.module || "—"}</td>
@@ -956,6 +1108,11 @@ export function Register({
                     </td>
                     <td>{r.feature || "—"}</td>
                     <td>{dateLabel(r.updatedAt)}</td>
+                    <td className="requirementCounts">
+                      <span aria-label="Acceptance criteria">{coverage.get(r.id)?.criteria}</span> · {" "}
+                      <span aria-label="Test cases">{coverage.get(r.id)?.cases}</span> · {" "}
+                      <span aria-label="Defects in this revision">{coverage.get(r.id)?.defects}</span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -964,6 +1121,17 @@ export function Register({
         )}
         {editing && (
           <Editor
+            comment={comment}
+            setComment={(text) => { setComment(text); confirmDiscard(false); }}
+            postComment={async () => {
+              if (record && await updateAnalysis(record.id, { comment })) setComment("");
+            }}
+            duplicate={() => {
+              if (!record || blocked || !mutable) return;
+              setEditing({ draft: { ...fields(record), title: record.title + " (copy)", status: "Draft", attachments: [], dependencies: [] } });
+              fail("");
+              notify("");
+            }}
             items={all}
             key={editing.id ?? "new"}
             record={record}

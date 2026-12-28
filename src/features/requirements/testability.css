@@ -176,3 +176,15 @@
   color: var(--result);
   overflow-wrap: anywhere;
 }
+
+.analysisAssignment {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.projectBlockers { margin-block: 12px; }
+.projectBlockers h3 { font-size: 13px; }
+.projectBlockers ul { padding-inline-start: 18px; }
+.projectBlockers li { margin-block: 5px; }
+.projectBlockers small { margin-inline: 6px; }

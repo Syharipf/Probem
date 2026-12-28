@@ -1,3 +1,6 @@
+import { AttachmentPreview } from "./AttachmentPreview";
+import { similarTitles } from "./similar";
+import { useMemo } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Description } from "./Description";
 import { Properties } from "./Properties";
@@ -6,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
   History,
   Maximize2,
   Minimize2,
@@ -15,6 +19,10 @@ import { type Requirement, type RequirementFields } from "../../workspace";
 import { code, fileName, type Store, validate } from "./model";
 
 type Props = {
+  comment: string;
+  setComment: (text: string) => void;
+  postComment: () => Promise<void>;
+  duplicate: () => void;
   items: Requirement[];
   discard: boolean;
   cancelDiscard: () => void;
@@ -32,6 +40,7 @@ type Props = {
 };
 
 export function Editor({
+  comment, setComment, postComment, duplicate,
   items,
   discard,
   cancelDiscard,
@@ -49,8 +58,12 @@ export function Editor({
 }: Props) {
   const [wide, expand] = useState(false);
   const [minimized, minimize] = useState(false);
+  const [preview, showPreview] = useState<string>();
   const [dialog, choosing] = useState(false);
   const readonly = locked || record?.archived;
+  const matches = useMemo(() => record ? [] : similarTitles(items, draft.title), [record, items, draft.title]);
+  const comments = record?.comments ?? [];
+  const tooLong = new TextEncoder().encode(comment).length > 4096;
   const invalid = validate(draft);
   const titleInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -146,6 +159,9 @@ export function Editor({
         }
       }}
     >
+      {preview && file && (
+        <AttachmentPreview id={preview} file={file} close={() => showPreview(undefined)} />
+      )}
       <div className="reqTools">
         <b>{record ? code(record.id) : "New requirement"}</b>
         <small role="status">
@@ -159,6 +175,11 @@ export function Editor({
                   ? "Saved"
                   : ""}
         </small>
+        {record && !readonly && !minimized && (
+          <button type="button" disabled={busy || dialog || dirty || !!comment}
+            title="Copy fields into a new draft without links, attachments or analysis"
+            onClick={duplicate}>Duplicate</button>
+        )}
         <button
           className="icon"
           aria-label={minimized ? "Restore editor" : "Minimize editor"}
@@ -207,6 +228,12 @@ export function Editor({
               />
             </label>
           </fieldset>
+          {matches.length > 0 && (
+            <div className="reqDiscussion" role="status">
+              <b>Similar titles</b>
+              {matches.map(({item}) => <div key={item.id}>{code(item.id)} · {item.title}{item.archived ? " (archived)" : ""}</div>)}
+            </div>
+          )}
           <Description
             readOnly={disabled}
             value={draft.description}
@@ -220,8 +247,11 @@ export function Editor({
               edit={edit}
             />
           </fieldset>
+          {draft.status === "Approved" && (
+            <small>Approval requires a description, source reference and acceptance criteria. Editing approved content triggers review and retesting.</small>
+          )}
           <div className="editorSection">
-            <b>Attachments</b>
+            <b>Attachments · {draft.attachments.length}</b>
           </div>
           {file && !readonly && (
             <button
@@ -241,12 +271,23 @@ export function Editor({
             <div className="attachment" key={key}>
               <button
                 type="button"
+                className="attachmentName"
                 disabled={dialog || !file}
-                title={fileName(key)}
+                title={"Preview " + fileName(key)}
+                onClick={() => showPreview(key)}
+              >
+                <Eye />
+                <span>{fileName(key)}</span>
+              </button>
+              <button
+                type="button"
+                className="icon"
+                aria-label={"Download " + fileName(key)}
+                title="Download"
+                disabled={dialog || !file}
                 onClick={() => void attachment(key)}
               >
                 <Download />
-                <span>{fileName(key)}</span>
               </button>
               {!readonly && (
                 <button
@@ -268,6 +309,26 @@ export function Editor({
               )}
             </div>
           ))}
+          {record && (
+            <details className="reqDiscussion">
+              <summary>Comments · {comments.length}</summary>
+              {comments.map((message, index) => (
+                <article key={index}>
+                  <small>{message.actor} · {new Date(message.at).toLocaleString()}</small>
+                  <p>{message.text}</p>
+                </article>
+              ))}
+              {!readonly && comments.length < 200 && <>
+                <textarea aria-label="New comment" rows={3} placeholder="Add a comment or question…"
+                  value={comment} disabled={busy || dialog}
+                  onChange={(event) => setComment(event.target.value)} />
+                {tooLong && <small role="alert">Maximum 4,096 bytes.</small>}
+                <button type="button" disabled={busy || dialog || dirty || !comment.trim() || tooLong}
+                  onClick={() => void postComment()}>Post comment</button>
+              </>}
+              {comments.length >= 200 && <small>Comment limit reached.</small>}
+            </details>
+          )}
           {record && (
             <div className="reqDates">
               {record.createdAt && (
@@ -328,7 +389,7 @@ export function Editor({
             </button>
           )}
           <button type="button" disabled={busy || dialog} onClick={close}>
-            {dirty ? "Discard changes" : "Close"}
+            {dirty || comment ? "Discard changes" : "Close"}
           </button>
         </footer>
       </form>

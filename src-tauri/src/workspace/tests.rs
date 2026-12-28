@@ -168,10 +168,15 @@ fn atomic_imports_waiver_and_immutable_exports() {
         json!({"case":2,"reason":"Accepted risk","expires":"2099-12-31T00:00:00Z"}),
     );
     assert_eq!(p.state()["decision"], "Conditional");
+    p.lead("closure_settings", json!({"reason":"Track accepted risk","settings":{"conditions":[
+        {"action":"Recheck latency","owner":"QA","due":"2099-12-31"}
+    ]}}));
     p.lead("sign", json!({"reason":"Risk accepted"}));
     p.lead("snapshot", json!({}));
+    let frozen = p.tester("read", json!({}));
+    let snapshot = frozen["snapshots"][0]["id"].clone();
     let export = |p: &mut Project, kind: &str| {
-        let path = p.tester("export", json!({"id":1,"kind":kind,"redacted":true}));
+        let path = p.tester("export", json!({"id":snapshot,"kind":kind,"redacted":true}));
         let html = std::fs::read_to_string(path.as_str().unwrap()).unwrap();
         assert!(!html.contains("private-canary"));
         assert!(html.contains("<html"));
@@ -185,6 +190,50 @@ fn atomic_imports_waiver_and_immutable_exports() {
     for (kind, html) in kinds.into_iter().zip(docs) {
         assert_eq!(export(&mut p, kind), html);
     }
+}
+
+#[test]
+fn report_preview_is_session_bound_and_retains_one_immutable_source() {
+    let mut p = Project::approved();
+    p.lead("ready", checks());
+    let version = p.state()["version"].clone();
+    let preview = import_review::review(&mut p.db, "tester-one", "junit", JUNIT, &version).unwrap();
+    let id = preview["id"].as_str().unwrap();
+    assert!(preview["rows"].as_array().is_some_and(|rows| !rows.is_empty()));
+    assert_eq!(preview["duplicate"], Value::Null);
+    assert!(import_review::content(&p.db, "tester-two", id, &version, "junit").is_err());
+    assert!(import_review::content(&p.db, "tester-one", id, &version, "cypress").is_err());
+    assert_eq!(import_review::content(&p.db, "tester-one", id, &version, "junit").unwrap(), JUNIT);
+    let mut data = json!({"format":"junit","receipt":"ci-result","reportBuild":"42","raw":JUNIT,"retainReport":true});
+    p.tester("import", data.clone());
+    let saved = p.state();
+    let job = saved["attempts"][0]["reportJob"].as_i64().unwrap();
+    assert_eq!(import_review::report(&p.db, job).unwrap(), JUNIT);
+    assert!(import_review::content(&p.db, "tester-one", id, &saved["version"], "junit").is_err());
+    let replay = p.tester("import", data.clone());
+    assert!(replay.as_str().unwrap().contains("Replayed"));
+    data["receipt"] = json!("a-different-receipt");
+    assert!(p.call("tester", "import", data).unwrap_err().contains("identical report"));
+    assert_eq!(p.state(), saved);
+}
+
+#[test]
+fn embedded_playwright_artifacts_are_scoped_to_the_source_report() {
+    let mut p = Project::approved();
+    p.lead("ready", checks());
+    let mut report: Value = serde_json::from_str(PW).unwrap();
+    report["suites"][0]["specs"][0]["tests"][0]["results"][0]["attachments"] = json!([
+        {"contentType":"image/png","body":"iVBORw0KGgo="},
+        {"contentType":"application/zip","body":"UEsDBA=="},
+        {"contentType":"application/zip","path":"/tmp/private.zip"},
+        {"contentType":"text/html","body":"SGVsbG8="}
+    ]);
+    p.tester("import", json!({"format":"pw","receipt":"with-artifacts","raw":report.to_string(),"retainReport":true}));
+    let job=p.state()["attempts"][0]["reportJob"].as_i64().unwrap();
+    let artifacts = import_review::artifacts(&p.db, job).unwrap();
+    assert_eq!(artifacts.iter().map(|item|item.mime).collect::<Vec<_>>(),vec!["image/png","application/zip"]);
+    assert!(artifacts[0].name.contains("screenshot.png"));
+    assert!(import_review::artifacts(&p.db, job + 10).is_err());
 }
 
 #[test]
@@ -299,6 +348,26 @@ fn details_are_versioned_and_cannot_forge_audit_fields() {
         assert!(p.call("tester", "requirement", bad).is_err());
     }
     assert_eq!(saved, p.state());
+}
+
+#[test]
+fn import_by_id_updates_only_present_fields_and_guards_against_collisions() {
+    let mut p = Project::new();
+    p.lead("requirement", json!({"title":"Old","module":"Cart"}));
+    let saved = p.state();
+    for items in [
+        json!([{"id":1,"title":"First"},{"id":1,"title":"Second"}]),
+        json!([{"title":"New"},{"id":2,"title":"Collision"}]),
+        json!([{"id":1,"title":"First"},{"title":"  "}]),
+    ] {
+        assert!(p.call("lead", "requirements_import", json!({"items":items,"updateExisting":true})).is_err());
+        assert_eq!(p.state(), saved);
+    }
+    p.lead("requirements_import", json!({"items":[{"id":1,"title":"Updated"},{"title":"New"}],"updateExisting":true}));
+    let state = p.state();
+    assert_eq!(state["requirements"][0]["module"], "Cart");
+    assert_eq!(state["requirements"][0]["title"], "Updated");
+    assert_eq!(state["requirements"][1]["title"], "New");
 }
 
 #[test]
@@ -721,9 +790,92 @@ fn planning_persists_under_project_role_and_version_checks() {
     drop(p.db);
     let db = open(p.root.path(), "P1").unwrap();
     let state = live(&db).unwrap();
-    assert_eq!(state["planning"]["resources"], payload["rows"]);
+    let mut allocation = state["planning"]["resources"][0].clone();
+    assert!(uuid::Uuid::parse_str(allocation["id"].as_str().unwrap()).is_ok());
+    allocation.as_object_mut().unwrap().remove("id");
+    assert_eq!(allocation, payload["rows"][0]);
     assert_eq!(state["plan"], "Checkout");
     assert_eq!(state["build"], "42");
+}
+
+#[test]
+fn planning_baseline_keeps_original_dates_and_managed_acceptance() {
+    let mut p = Project::new();
+    p.tester("scope", json!({
+        "scope":{"objectives":"Verify checkout","included":"","excluded":"","assumptions":"","requirements":[]},
+        "plan":"Checkout smoke","build":"42"
+    }));
+    let mut milestone = json!({
+        "title":"Smoke","start":"2029-01-08","due":"2029-01-08","status":"Planned"
+    });
+    p.tester("planning", json!({"section":"schedule","rows":[milestone]}));
+    let first = p.state();
+    assert!(p.call("tester","planning_approve",json!({"by":"QA"})).is_err());
+    p.lead("planning_approve",json!({"by":"QA"}));
+    milestone = first["planning"]["schedule"][0].clone();
+    milestone["due"] = json!("2029-01-10");
+    assert!(p.call("tester","planning",json!({"section":"schedule","rows":[milestone]})).is_err());
+    milestone["shiftReason"] = json!("Wait for test data");
+    p.tester("planning",json!({"section":"schedule","rows":[milestone]}));
+    p.tester("planning",json!({"section":"deliverables","rows":[
+        {"title":"QA report","status":"Accepted","notes":"Deliver to owner","evidence":"QA-1","documentVersion":"1.0"}
+    ]}));
+    let final_state = p.state();
+    assert_eq!(final_state["planningBaseline"]["planning"]["schedule"][0]["due"],"2029-01-08");
+    assert_eq!(final_state["planning"]["schedule"][0]["originalDue"],"2029-01-08");
+    assert!(final_state["planningHistory"].as_array().unwrap().iter().any(|event|
+        event["detail"].as_str().is_some_and(|s| s.contains("Wait for test data"))));
+    assert_eq!(final_state["planning"]["deliverables"][0]["acceptedVersion"],
+        final_state["version"].as_u64().unwrap().to_string());
+}
+
+#[test]
+fn report_build_must_match_target_before_recording_evidence() {
+    let mut p = Project::approved();
+    p.lead("ready", checks());
+    let mut payload = upload("csv", CSV);
+    payload["reportBuild"] = json!("older-build");
+    let before = p.state();
+    assert!(p.call("tester", "import", payload.clone()).unwrap_err().contains("Report build"));
+    assert_eq!(p.state(), before);
+    payload["reportBuild"] = json!("42");
+    p.tester("import", payload);
+    assert_eq!(p.state()["attempts"][0]["build"], "42");
+}
+
+#[test]
+fn development_case_batch_review_versions_and_data_sets() {
+    let mut p=Project::new();
+    p.tester("requirement",json!({"title":"Checkout"}));
+    p.tester("requirement",json!({"id":1,"criteria":[
+        {"id":1,"format":"Text","text":"Order is created","given":"","when":"","then":""}
+    ]}));
+    let dataset=uuid::Uuid::new_v4().to_string();
+    p.tester("catalog",json!({"section":"datasets","rows":[{"id":dataset,"title":"Fixture",
+        "notes":"Synthetic order","status":"Ready"}]}));
+    let test=json!({"title":"Create order","req":1,"gate":"mandatory","testType":"functional","key":"check",
+        "expected":"Order exists","steps":"Submit order","stepExpected":["Order exists"],
+        "criterionIds":[1],"review":"Draft","datasetIds":[dataset]});
+    let before=p.state();
+    assert!(p.call("tester","case_batch",json!({"rows":[test,test]})).is_err());
+    assert_eq!(p.state(),before);
+    p.tester("case",test);
+    assert_eq!(p.state()["requirements"][0]["criteria"][0]["caseIds"],json!([1]));
+    p.call("personal","ready",checks()).unwrap();
+    let result=json!({"case":1,"status":"pass","evidence":"Synthetic result","datasetId":dataset,"durationMs":2500});
+    assert!(p.call("personal","manual",result.clone()).is_err());
+    p.tester("case_update",json!({"id":1,"review":"In review"}));
+    assert!(p.call("tester","case_update",json!({"id":1,"review":"Ready"})).is_err());
+    p.lead("case_update",json!({"id":1,"review":"Ready"}));
+    p.call("personal","manual",result).unwrap();
+    assert_eq!(p.state()["attempts"][0]["caseVersion"],1);
+    assert_eq!(p.state()["attempts"][0]["durationMs"],2500);
+    p.tester("case_update",json!({"id":1,"expected":"Order totals match"}));
+    let state=p.state();
+    assert_eq!(state["cases"][0]["review"],"In review");
+    assert_eq!(state["cases"][0]["version"],2);
+    assert_eq!(state["cases"][0]["history"][0]["snapshot"]["expected"],"Order exists");
+    assert_eq!(state["metrics"]["passes"],0);
 }
 
 #[test]
@@ -769,6 +921,7 @@ fn personal_cycle_from_repository_to_signed_report_and_restore() {
         .unwrap()
         .contains("Verified"));
     run("snapshot", json!({}));
+    let snapshot = run("read", json!({}))["snapshots"][0]["id"].clone();
     for (kind, content) in [
         ("closure", "Add retry test"),
         ("cases", "Submit order"),
@@ -776,14 +929,15 @@ fn personal_cycle_from_repository_to_signed_report_and_restore() {
         ("defects", "QA"),
     ] {
         for redacted in [false, true] {
-            let path = run("export", json!({"id":1,"kind":kind,"redacted":redacted}));
+            let path = run("export", json!({"id":snapshot,"kind":kind,"redacted":redacted}));
             let html = std::fs::read_to_string(path.as_str().unwrap()).unwrap();
             assert_eq!(html.contains(content), !redacted);
         }
     }
     run("backup", json!({}));
+    let backup = run("read", json!({}))["snapshots"][0]["id"].clone();
     run("catalog", json!({"section":"lessons","rows":[]}));
-    run("restore", json!({"id":2}));
+    run("restore", json!({"id":backup}));
     let read = run("read", json!({}));
     assert_eq!(read["state"]["catalog"]["lessons"][0]["title"], "Timeout");
     assert_eq!(read["state"]["ready"], false);
@@ -940,12 +1094,10 @@ fn named_accounts_respect_role_and_revoke_existing_sessions() {
     accounts(&mut p.db, "lead", "remove_account", &data).unwrap();
     assert!(authorize(&p.db, "P1", token).is_err());
     assert!(login(&mut p.db, "P1", &data, false).is_err());
-    accounts(&mut p.db, "lead", "add_account", &fake).unwrap();
+    assert!(accounts(&mut p.db, "lead", "add_account", &fake).is_err());
+    accounts(&mut p.db, "lead", "add_member", &json!({"username":"rani"})).unwrap();
     assert!(authorize(&p.db, "P1", token).is_err());
-    assert_eq!(
-        login(&mut p.db, "P1", &data, false).unwrap()["role"],
-        "viewer"
-    );
+    assert_eq!(login(&mut p.db, "P1", &data, false).unwrap()["role"], "developer");
 }
 
 #[test]
@@ -997,18 +1149,13 @@ fn password_change_is_scoped_to_signed_in_account_and_revokes_sessions() {
 #[test]
 fn named_lead_keeps_permissions_and_password() {
     let mut p = Project::new();
-    login(
-        &mut p.db,
-        "P1",
-        &json!({"role":"lead","password":"testing-pass","lead":"unique-lead-pass"}),
-        true,
-    )
-    .unwrap();
-    p.db.execute("UPDATE users SET role='lead:Syarif' WHERE role='lead'", [])
-        .unwrap();
+    use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
+    let hash = Argon2::default().hash_password(b"unique-lead-pass",
+        &SaltString::generate(&mut rand_core::OsRng)).unwrap().to_string();
+    p.db.execute("INSERT INTO users VALUES ('lead:Syarif',?)", [hash]).unwrap();
     let mut data = json!({"username":"syarif","password":"unique-lead-pass"});
     let session = login(&mut p.db, "P1", &data, false).unwrap();
-    assert_eq!(session["username"], "Syarif");
+    assert_eq!(session["username"], "syarif");
     assert_eq!(session["role"], "lead");
     assert_eq!(
         authorize(&p.db, "P1", session["token"].as_str().unwrap()).unwrap(),
@@ -1019,7 +1166,7 @@ fn named_lead_keeps_permissions_and_password() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|m| m["username"] == "Syarif" && m["role"] == "lead" && m["builtin"] == true));
+        .any(|m| m["username"] == "syarif" && m["role"] == "lead"));
     assert!(accounts(&mut p.db, "lead", "remove_account", &data).is_err());
     data["role"] = json!("tester");
     assert!(accounts(&mut p.db, "lead", "add_account", &data).is_err());
@@ -1028,4 +1175,309 @@ fn named_lead_keeps_permissions_and_password() {
     data["username"] = json!("Syarif");
     data["personal"] = json!(true);
     login(&mut p.db, "P1", &data, false).unwrap();
+}
+
+#[test]
+fn only_lead_can_delete_unlinked_requirements_without_reusing_ids() {
+    let mut p = Project::new();
+    let op = "requirement_delete";
+    for title in ["A", "B", "C"] {
+        p.tester("requirement", json!({"title":title}));
+    }
+    let remove = json!({"ids":[1,3]});
+    for role in ["personal", "tester", "developer", "viewer"] {
+        assert!(p.call(role, op, remove.clone()).is_err());
+    }
+    for ids in [json!([]), json!([1, 1]), json!([1, 99]), json!(["1"])] {
+        assert!(p.call("lead", op, json!({"ids":ids})).is_err());
+    }
+    p.tester("requirements_bulk", json!({"ids":[3],"archived":true}));
+    p.lead(op, remove);
+    let state = p.state();
+    assert_eq!(state["requirements"].as_array().unwrap().len(), 1);
+    assert_eq!(state["requirements"][0]["id"], 2);
+    let new = p.tester("requirement", json!({"title":"D","dependencies":[2]}));
+    assert_eq!(new["id"], 4);
+    assert!(p.call("lead", op, json!({"ids":[2]})).is_err());
+    p.lead(op, json!({"ids":[2,4]}));
+    assert_eq!(p.tester("requirement", json!({"title":"E"}))["id"], 5);
+    let mut approved = Project::approved();
+    assert!(approved
+        .call("lead", op, json!({"ids":[1]}))
+        .unwrap_err()
+        .contains("baseline"));
+}
+
+#[test]
+fn requirement_comment_is_attributed_and_survives_edits() {
+    let mut p = Project::new();
+    p.tester("requirement", json!({"title":"Checkout"}));
+    p.tester("requirement", json!({"id":1,"comment":"  Any limits? ","actor":"fake"}));
+    p.tester("requirement", json!({"id":1,"title":"Order"}));
+    let state = p.state();
+    let row = &state["requirements"][0];
+    assert_eq!(row["comments"][0]["text"], "Any limits?");
+    assert_eq!(row["comments"][0]["actor"], "tester");
+    assert_eq!(row["history"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn outline_and_case_links_survive_workspace_round_trip() {
+    let mut p = Project::new();
+    p.tester("requirement", json!({"title":"Login"}));
+    let ac = json!({"id":1,"format":"Gherkin","text":"","given":"x < 5 and y = <limit>",
+        "when":"Submit","then":"Accepted","examples":[["limit"],["2"],["4"]]});
+    p.tester("requirement", json!({"id":1,"criteria":[ac]}));
+    p.tester("case", json!({"req":1,"criterionId":1,"key":"login","title":"Login","expected":"Accepted",
+        "steps":"Submit","preconditions":"x < 5 and y = 2","gate":"mandatory"}));
+    let state = p.state();
+    let saved = &state["requirements"][0]["criteria"][0];
+    assert_eq!(saved["caseIds"],json!([1]));
+    assert_eq!(saved["examples"],ac["examples"]);
+    assert_eq!(state["catalog"]["caseDetails"][0]["notes"],"Submit");
+}
+
+#[test]
+fn blocker_clarification_preserves_discussion_and_promotes_answer_once() {
+    let mut p = Project::new();
+    p.tester("requirement", json!({"title":"Checkout"}));
+    assert!(p.call("tester", "requirement",
+        json!({"id":1,"testability":{"checks":{"data":"Blocked"},"notes":" "}})).is_err());
+    p.tester("requirement", json!({"id":1,"testability":{
+        "checks":{"data":"Blocked"},"notes":"Prepare refund fixture",
+        "owner":"QA Ops","dueDate":"2026-12-28"
+    }}));
+    p.tester("requirement", json!({"id":1,"clarifyBlocker":true}));
+    let initial = p.state();
+    let question = &initial["requirements"][0]["clarifications"][0];
+    assert_eq!(question["assignee"], "QA Ops");
+    assert_eq!(question["dueDate"], "2026-12-28");
+    assert_eq!(question["blocking"], true);
+    assert!(p.call("tester", "requirement", json!({"id":1,"clarifyBlocker":true})).is_err());
+    assert!(p.call("tester", "requirement", json!({"id":1,"promoteClarification":1})).is_err());
+
+    p.tester("requirement", json!({"id":1,"clarificationReply":{"questionId":1,"text":"Use dry run data"}}));
+    let mut resolved = question.clone();
+    resolved["answer"] = json!("Refund fixture contains one eligible order");
+    resolved["status"] = json!("Resolved");
+    p.tester("requirement", json!({"id":1,"clarifications":[resolved]}));
+    p.tester("requirement", json!({"id":1,"promoteClarification":1}));
+    let saved = p.state();
+    let row = &saved["requirements"][0];
+    assert_eq!(row["criteria"][0]["text"], "Refund fixture contains one eligible order");
+    assert_eq!(row["clarifications"][0]["criterionId"], 1);
+    assert_eq!(row["clarifications"][0]["replies"][0]["text"], "Use dry run data");
+    assert_eq!(row["testability"]["checks"], json!({}));
+    assert_eq!(row["testability"]["notes"], "Prepare refund fixture");
+    assert!(p.call("tester", "requirement", json!({"id":1,"promoteClarification":1})).is_err());
+    assert_eq!(p.state(), saved);
+}
+
+#[test]
+fn risk_scores_and_case_links_validate_and_testability_resets_on_content() {
+    let mut p = Project::new();
+    p.tester("requirement", json!({"title":"A"}));
+    p.tester("requirement", json!({"title":"B"}));
+    for (i,key) in ["a","b"].iter().enumerate() {
+        p.tester("case", json!({"req":i+1,"title":"Test","expected":"OK","gate":"mandatory","key":key}));
+    }
+    let risk = json!({"id":1,"title":"Data loss","description":"","category":"Data","likelihood":1,"impact":5,
+        "mitigation":"Backup","status":"Mitigating","residualLikelihood":1,"residualImpact":2,
+        "owner":"Ayu","dueDate":"2028-02-29","caseIds":[1]});
+    p.tester("requirement", json!({"id":1,"risks":[risk]}));
+    let mut saved = p.state()["requirements"][0]["risks"][0].clone();
+    let history = saved.as_object_mut().unwrap().remove("scoreHistory").unwrap();
+    assert_eq!(history[0]["score"], 5);
+    assert_eq!(history[0]["residual"], 2);
+    assert_eq!(saved, risk);
+    for (key,value) in [("caseIds",json!([2])),("caseIds",json!([1,1])),
+        ("residualImpact",json!(null)),("dueDate",json!("2026-02-31"))] {
+        let mut invalid = risk.clone();
+        invalid[key] = value;
+        assert!(p.call("tester","requirement",json!({"id":1,"risks":[invalid]})).is_err());
+    }
+    p.tester("requirement", json!({"id":1,"testability":{"checks":{"clarity":"Pass"},"notes":"Reviewed"}}));
+    p.tester("requirement", json!({"id":1,"assignee":"Team A"}));
+    assert_eq!(p.state()["requirements"][0]["testability"]["checks"]["clarity"], "Pass");
+    p.tester("requirement", json!({"id":1,"description":"New behavior"}));
+    assert_eq!(p.state()["requirements"][0]["testability"]["checks"], json!({}));
+}
+
+#[test]
+fn register_acceptance_is_authorized_and_records_rating_changes() {
+    let mut p = Project::new();
+    p.tester("requirement", json!({"title":"Checkout"}));
+    let mut risk = json!({"id":1,"title":"Timeout","description":"","category":"Functional",
+        "likelihood":2,"impact":5,"mitigation":"Retry","status":"Open"});
+    p.tester("requirement", json!({"id":1,"risks":[risk]}));
+    let mut direct = risk.clone();
+    direct["status"] = json!("Accepted");
+    assert!(p.call("tester", "requirement", json!({"id":1,"risks":[direct]})).is_err());
+    let mut acceptance = json!({"id":1,"riskId":1,"by":"Release owner","reason":"Monitor next build","until":"2020-01-01"});
+    assert!(p.call("lead","risk_accept",acceptance.clone()).is_err());
+    acceptance["until"] = json!((chrono::Local::now().date_naive() + chrono::Duration::days(30)).to_string());
+    assert!(p.call("tester","risk_accept",acceptance.clone()).is_err());
+    p.lead("risk_accept", acceptance);
+    let saved = p.state()["requirements"][0]["risks"][0].clone();
+    assert_eq!(saved["status"],"Accepted");
+    assert_eq!(saved["acceptance"]["by"],"lead");
+    risk["status"] = json!("Accepted");
+    risk["impact"] = json!(4);
+    p.tester("requirement",json!({"id":1,"risks":[risk]}));
+    let saved = p.state()["requirements"][0]["risks"][0].clone();
+    assert_eq!(saved["status"],"Open");
+    assert!(saved["acceptance"].is_null());
+    assert_eq!(saved["scoreHistory"][0]["score"],10);
+    assert_eq!(saved["scoreHistory"][1]["score"],8);
+}
+
+#[test]
+fn failed_build_defect_can_become_risk_and_previous_trace_is_preserved() {
+    let mut p = Project::approved();
+    p.lead("ready", checks());
+    p.tester("manual",json!({"case":1,"status":"fail","evidence":"Timeout"}));
+    p.tester("defect",json!({"attempt":1,"title":"Checkout timeout","severity":"High"}));
+    p.tester("risk_from_defect",json!({"defectId":1}));
+    assert!(p.call("tester","risk_from_defect",json!({"defectId":1})).is_err());
+    let state = p.state();
+    assert_eq!(state["requirements"][0]["risks"][0]["defectId"],1);
+    assert_eq!(state["requirements"][0]["risks"][0]["caseIds"],json!([1]));
+    assert_eq!(state["attempts"][0]["build"],"42");
+    assert!(p.call("viewer","trace_previous",json!({})).unwrap().is_null());
+    p.lead("revise",json!({}));
+    let prior = p.call("viewer","trace_previous",json!({})).unwrap();
+    assert_eq!(prior["revision"],1);
+    assert_eq!(prior["build"],"42");
+    assert_eq!(prior["attempts"][0]["status"],"fail");
+    assert_eq!(prior["items"][0]["risks"][0]["defectId"],1);
+}
+
+#[test]
+fn shared_questions_validate_project_links_and_keep_decision_time() {
+    let mut p = Project::new();
+    p.tester("requirement",json!({"title":"Login"}));
+    p.tester("requirement",json!({"title":"Reset"}));
+    let mut q = json!({"id":1,"question":"Account expiry?","context":"","answer":"30 days",
+        "reference":"","blocking":true,"status":"Resolved","decidedBy":"PM","requirementIds":[99]});
+    assert!(p.call("tester","requirement",json!({"id":1,"clarifications":[q]})).is_err());
+    q["requirementIds"] = json!([2]);
+    p.tester("requirement",json!({"id":1,"clarifications":[q]}));
+    let first = p.state()["requirements"][0]["clarifications"][0].clone();
+    assert!(first["resolvedAt"].is_string());
+    q["context"] = json!("Applies to password reset");
+    p.tester("requirement",json!({"id":1,"clarifications":[q]}));
+    assert_eq!(p.state()["requirements"][0]["clarifications"][0]["resolvedAt"],first["resolvedAt"]);
+}
+
+#[test]
+fn planning_criteria_review_preserves_team_baseline_and_requires_lead_waiver() {
+    let mut p = Project::approved();
+    p.tester("revise", json!({}));
+    p.tester("planning", json!({
+        "section":"criteria","rows":[
+            {"title":"Review audit","phase":"Exit","notes":"Check the audit","status":"Pending"}
+        ]
+    }));
+    p.lead("approve", json!({}));
+    let mut row = p.state()["planning"]["criteria"][0].clone();
+    row["status"] = json!("Met");
+    row["evidence"] = json!("Audit reviewed");
+    p.tester("planning", json!({"section":"criteria","rows":[row.clone()]}));
+    assert_eq!(p.state()["approved"], true);
+    let mut changed = row.clone();
+    changed["title"] = json!("New exit condition");
+    assert!(p.call("tester","planning",json!({"section":"criteria","rows":[changed]})).is_err());
+    row["status"] = json!("Waived");
+    row["waiverReason"] = json!("Approved exception");
+    row["waiverBy"] = json!("QA Lead");
+    row["waiverUntil"] = json!("2999-12-31");
+    let request = json!({"section":"criteria","rows":[row.clone()]});
+    assert!(p.call("tester","planning",request.clone()).is_err());
+    p.lead("planning",request);
+    assert_eq!(p.state()["planning"]["criteria"][0]["status"],"Waived");
+    assert_eq!(p.state()["approved"],true);
+    row["waiverUntil"] = json!("2000-01-01");
+    assert!(p.call("lead","planning",json!({"section":"criteria","rows":[row]})).is_err());
+}
+
+#[test]
+fn one_installation_session_resolves_memberships_and_revocation() {
+    let mut p = Project::new();
+    let mut second = open(p.root.path(), "P2").unwrap();
+    accounts(&mut p.db, "lead", "add_account", &json!({
+        "username":"rani","role":"tester","password":"tester-password"
+    })).unwrap();
+    let sign_in = json!({"username":"rani","password":"tester-password"});
+    let session = login(&mut p.db, "P1", &sign_in, false).unwrap();
+    let token = session["token"].as_str().unwrap();
+    assert!(authorize(&second, "P2", token).is_err());
+    accounts(&mut second, "lead", "add_member", &json!({"username":"rani"})).unwrap();
+    assert_eq!(resume(&second, "P2", token).unwrap()["role"], "tester");
+
+    let desktop_ci = mcp_grant(&mut second, "P2", token, "ci_issue", &json!({})).unwrap();
+    let ci = format!("ci:{}", desktop_ci["token"].as_str().unwrap());
+    assert_eq!(ci_access(&second, &ci).unwrap(), "tester");
+    assert!(ci_access(&p.db, &ci).is_err());
+    assert!(mcp_access(&second, Some(&ci), true).is_err());
+
+    let host_scope = "host:fixture:P2";
+    let web = login(&mut second, host_scope, &sign_in, false).unwrap();
+    let web_token = web["token"].as_str().unwrap();
+    assert!(authorize(&second, "P2", web_token).is_err());
+    assert!(authorize(&second, host_scope, token).is_err());
+    assert_eq!(authorize(&second, host_scope, web_token).unwrap(), "tester");
+
+    accounts(&mut p.db, "owner", "set_role", &json!({"username":"rani","role":"viewer"})).unwrap();
+    assert!(authorize(&p.db, "P1", token).is_err());
+    assert!(authorize(&second, host_scope, web_token).is_err());
+    assert!(ci_access(&second, &ci).is_err());
+    assert_eq!(login(&mut second, "P2", &sign_in, false).unwrap()["role"], "viewer");
+}
+
+#[test]
+fn critical_risk_waits_for_an_independent_authenticated_pm() {
+    let mut p = Project::new();
+    p.tester("requirement", json!({"title":"Checkout"}));
+    p.tester("requirement", json!({"id":1,"risks":[{
+        "id":1,"title":"Data loss","description":"","category":"Data",
+        "likelihood":4,"impact":5,"mitigation":"","status":"Open"
+    }]}));
+    crate::accounts::enroll_owner(&mut p.db, "owner-fixture", "owner-password").unwrap();
+    accounts(&mut p.db, "owner", "add_account", &json!({"username":"pm-fixture","role":"pm","password":"product-password"})).unwrap();
+    let owner = login(&mut p.db, "P1", &json!({"username":"owner-fixture","password":"owner-password"}), false).unwrap();
+    let pm = login(&mut p.db, "P1", &json!({"username":"pm-fixture","password":"product-password"}), false).unwrap();
+    let mut apply_as = |session: &V, op, mut data: V| {
+        data["version"] = live(&p.db).unwrap()["version"].clone();
+        perform_account(&mut p.db, p.root.path(), "P1", session["token"].as_str().unwrap(), op, &data)
+    };
+    apply_as(&owner, "risk_accept", json!({"id":1,"riskId":1,"reason":"Mitigation expires next cycle","until":"2099-01-01","actor":"forged"})).unwrap();
+    assert!(apply_as(&owner, "risk_endorse", json!({"id":1,"riskId":1,"note":"Same identity","actor":"forged"})).is_err());
+    apply_as(&pm, "risk_endorse", json!({"id":1,"riskId":1,"note":"Business decision recorded"})).unwrap();
+    let state = p.state();
+    let risk = &state["requirements"][0]["risks"][0];
+    assert_eq!(risk["status"], "Accepted");
+    assert_eq!(risk["acceptance"]["approvals"][0]["role"], "pm");
+    assert_ne!(risk["acceptance"]["by"], "forged");
+}
+
+#[test]
+fn concurrent_demotions_keep_a_permanent_lead() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut db = crate::accounts::open(root).unwrap();
+    let one = crate::accounts::add_account(&mut db, "P1", "first", "first-password", "lead").unwrap();
+    let two = crate::accounts::add_account(&mut db, "P1", "second", "second-password", "lead").unwrap();
+    let barrier = std::sync::Barrier::new(2);
+    let count = std::thread::scope(|scope| {
+        let jobs = [one.id, two.id].map(|id| {
+            let barrier = &barrier;
+            scope.spawn(move || {
+                let mut db = crate::accounts::open(root).unwrap();
+                barrier.wait();
+                crate::accounts::set_role(&mut db, "P1", &id, "tester").is_ok()
+            })
+        });
+        jobs.into_iter().map(|job| usize::from(job.join().unwrap())).sum::<usize>()
+    });
+    assert_eq!(count, 1);
 }

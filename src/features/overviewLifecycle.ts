@@ -128,7 +128,7 @@ export function lifecycle(w: Workspace) {
     Endpoints: count(c.endpoints?.length ?? 0, "endpoint"),
     Dependencies: progress(c.dependencies, "Available"),
     "Devices & Browsers": count(c.devices?.length ?? 0, "profile"),
-    "Tools & Integrations": progress(c.tools, "Configured"),
+    "Project Tools": progress(c.tools, "Configured"),
     Readiness: readiness,
     "Project Scripts": "Local scripts",
     Defects:

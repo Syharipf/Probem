@@ -89,13 +89,17 @@ export type RecordSet = TraceData & {
   locked: boolean;
 };
 export type BulkChange = Partial<
-  Pick<Requirement, "priority" | "status" | "archived">
->;
+  Pick<Requirement, "priority" | "status" | "archived" | "assignee" | "module" | "feature">
+> & { addTag?: string; removeTag?: string };
 export type AnalysisPatch =
+  | { comment: string }
   | { criteria: Criterion[] }
   | { risks: Risk[] }
   | { testability: Assessment }
-  | { clarifications: Clarification[] };
+  | { clarifications: Clarification[] }
+  | { clarificationReply: { questionId: number; text: string } }
+  | { clarifyBlocker: true }
+  | { promoteClarification: number };
 export type Store = {
   accounts?: Store["file"];
   images?: StageProps["images"];
@@ -105,10 +109,12 @@ export type Store = {
   savePlanning: (section: PlanSection, rows: PlanRow[]) => Promise<void>;
   saveScope: (scope: Scope) => Promise<void>;
   read: () => Promise<RecordSet>;
-  addCase: (test: Omit<Case, "id">) => Promise<void>;
+  addCase: (test: Omit<Case, "id"> & { criterionId?: number; preconditions?: string; steps?: string }) => Promise<void>;
+  loadCoverageTrend?: StageProps["loadCoverageTrend"];
+  loadPrevious?: () => Promise<import("./trace").TraceSnapshot | null>;
   save: (draft: RequirementFields, id?: number) => Promise<number>;
   updateAnalysis: (id: number, patch: AnalysisPatch) => Promise<void>;
   bulk: (ids: number[], change: BulkChange) => Promise<void>;
-  importRows?: (items: RequirementFields[]) => Promise<void>;
+  importRows?: (items: import("./importReview").ImportRow[]) => Promise<void>;
   file?: <T>(op: string, data?: Record<string, unknown>) => Promise<T | null>;
 };

@@ -1,4 +1,5 @@
 mod auth;
+pub(crate) mod import_review;
 #[cfg(any(feature = "host", test))]
 pub(crate) mod host;
 mod snapshots;
@@ -8,8 +9,11 @@ mod tests;
 
 use crate::{domain::*, plugins};
 pub(crate) use auth::{
-    accounts, authorize, change_password, guest_admin, login, logout, mcp_access, mcp_grant,
+    switch_role, clear_saved_login, forget_login, remember_login, restore_login,
+    access, accounts, audit_action, audit_denial, audit_entries, authorize, change_password, guest_admin, login, logout, recovery_role, require_member_admin, resume,
+    ci_access, identity_command, mcp_access, mcp_grant,
 };
+use crate::rbac::{self, Channel};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use snapshots::{export, freeze, restore};
@@ -33,64 +37,17 @@ pub(crate) fn workspace_version(db: &Connection) -> Result<Value> {
 }
 
 pub(crate) fn configured(db: &Connection) -> Result<Value> {
-    db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get::<_, i64>(0))
-        .map(|n| json!(n > 0))
-        .map_err(sql)
+    auth::configured(db).map(|value| json!(value))
 }
 
-// Apply the same restrictions before desktop side effects and direct workspace calls.
+// Apply the same authorization matrix before desktop side effects and direct
+// workspace calls. Unknown operations are denied.
 pub(crate) fn check_project_access(role: &str, op: &str) -> Result<()> {
-    match role {
-        "personal" | "tester" | "lead" => Ok(()),
-        "developer" if op == "transition" => Ok(()),
-        "developer" | "viewer"
-            if matches!(
-                op,
-                "read"
-                    | "version"
-                    | "mcp_setup"
-                    | "mcp_issue"
-                    | "mcp_revoke"
-                    | "change_password"
-                    | "download_stage"
-                    | "preview_attachment"
-                    | "download_attachment"
-                    | "export_requirements_file"
-                    | "local_ci"
-            ) =>
-        {
-            Ok(())
-        }
-        _ => Err("This action is unavailable for your project role".into()),
-    }
+    check_project_access_channel(role, op, Channel::Desktop)
 }
 
-fn check_role(role: &str, op: &str) -> Result<()> {
-    let required = match op {
-        "transition" if role == "developer" => "developer",
-        "http_test" => "personal",
-        "approve" | "ready" | "waive" | "sign" | "restore" => "lead",
-        "plan"
-        | "scope"
-        | "catalog"
-        | "planning"
-        | "requirement"
-        | "requirements_bulk"
-        | "requirements_import"
-        | "case"
-        | "revise"
-        | "manual"
-        | "import"
-        | "finding_files"
-        | "defect"
-        | "transition" => "tester",
-        "snapshot" | "export" | "backup" | "invalidate" => role,
-        _ => return Err("Invalid action".into()),
-    };
-    if role != "personal" && role != required && !(role == "lead" && required == "tester") {
-        return Err(format!("Requires {required} login"));
-    }
-    Ok(())
+pub(crate) fn check_project_access_channel(role: &str, op: &str, channel: Channel) -> Result<()> {
+    rbac::require(role, op, channel)
 }
 
 struct Receipt<'a> {
@@ -102,7 +59,13 @@ impl<'a> Receipt<'a> {
     fn new(project: &str, input: &'a Value) -> Result<Self> {
         let key = field(input, "receipt")?;
         let format = field(input, "format")?;
-        let hash = digest(&json!([project, format, input["raw"]]).to_string());
+        let data = if input["retainReport"] == true {
+            json!([project, format, input["raw"], input["reportBuild"], input["mapping"], input["skipUnmapped"],
+                input["runId"], input["environmentId"], input["deviceId"]])
+        } else {
+            json!([project, format, input["raw"]])
+        };
+        let hash = digest(&data.to_string());
         Ok(Self { key, format, hash })
     }
     fn replay(&self, db: &Connection) -> Result<Option<i64>> {
@@ -143,9 +106,32 @@ pub(crate) fn perform(
 
 enum Caller<'a> {
     Desktop(&'a str),
+    DesktopAccount(&'a str, &'a str),
     #[cfg_attr(not(any(feature = "host", test)), allow(dead_code))]
     Host(&'a str, &'a str),
     Mcp(Option<&'a str>),
+    Ci(&'a str),
+}
+
+pub(crate) fn perform_assurance(
+    db: &mut Connection,
+    root: &Path,
+    project: &str,
+    token: &str,
+    input: &Value,
+) -> Result<Value> {
+    perform_inner(db, root, project, Caller::DesktopAccount(project, token), "assurance", input)
+}
+
+pub(crate) fn perform_account(
+    db: &mut Connection,
+    root: &Path,
+    project: &str,
+    token: &str,
+    op: &str,
+    input: &Value,
+) -> Result<Value> {
+    perform_inner(db, root, project, Caller::DesktopAccount(project, token), op, input)
 }
 
 pub(crate) fn perform_mcp(
@@ -158,6 +144,10 @@ pub(crate) fn perform_mcp(
     perform_inner(db, Path::new(""), project, Caller::Mcp(token), op, input)
 }
 
+pub(crate) fn import_ci(db: &mut Connection, project: &str, input: &Value, token: &str) -> Result<Value> {
+    perform_inner(db, Path::new(""), project, Caller::Ci(token), "import", input)
+}
+
 fn perform_inner(
     db: &mut Connection,
     root: &Path,
@@ -167,6 +157,7 @@ fn perform_inner(
     input: &Value,
 ) -> Result<Value> {
     let mcp = matches!(caller, Caller::Mcp(_));
+    let ci = matches!(caller, Caller::Ci(_));
     let directory = data_dir(db)?.to_owned();
     let portable = directory.file_name() == Some(".probem".as_ref());
     let identity = if portable {
@@ -174,7 +165,7 @@ fn perform_inner(
     } else {
         project.to_owned()
     };
-    if (mcp || matches!(caller, Caller::Host(..))) && (!portable || identity != project) {
+    if (mcp || ci || matches!(caller, Caller::Host(..))) && (!portable || identity != project) {
         return Err("Project changed. Reconnect.".into());
     }
     let project = identity.as_str();
@@ -184,7 +175,7 @@ fn perform_inner(
     let access;
     let role = match caller {
         Caller::Desktop(role) => role,
-        Caller::Host(session, token) => {
+        Caller::Host(session, token) | Caller::DesktopAccount(session, token) => {
             access = authorize(&tx, session, token)?;
             access.as_str()
         }
@@ -192,39 +183,53 @@ fn perform_inner(
             access = mcp_access(&tx, token, true)?;
             access.as_str()
         }
+        Caller::Ci(token) => {
+            access = ci_access(&tx, token)?;
+            access.as_str()
+        }
     };
-    check_project_access(role, op)?;
+    let channel = match caller {
+        Caller::Desktop(_) | Caller::DesktopAccount(..) => Channel::Desktop,
+        Caller::Host(..) => Channel::Host,
+        Caller::Mcp(_) => Channel::Mcp,
+        Caller::Ci(_) => Channel::Ci,
+    };
+    check_project_access_channel(role, op, channel)?;
     let mut state = live(&tx)?;
+    let signed = state["signoff"].as_str().is_some_and(|value| !value.is_empty());
+    let approved = state["approved"] == true;
+    rbac::require_state(role, op, channel, signed, approved)?;
+    if ci && signed {
+        return Err("The release is signed. Start another revision before importing CI results.".into());
+    }
     if mcp {
-        if state["signoff"].as_str().is_some_and(|s| !s.is_empty())
-            || (!matches!(op, "manual" | "transition") && state["approved"] == true)
-        {
+        if signed || (!matches!(op, "manual" | "transition") && approved) {
             return Err("This baseline is protected. Review changes in the desktop app.".into());
         }
         if op == "manual" && input.get("attachments").is_some() {
             return Err("Attach local evidence in the desktop app.".into());
         }
-        let allowed = match role {
-            "developer" | "lead" if op == "transition" => state["ready"] == true,
-            "personal" | "tester" | "lead" => matches!(
-                op,
-                "requirement" | "planning" | "case" | "catalog" | "manual"
-            ),
-            _ => false,
-        };
-        if !allowed {
+        if matches!(role, "developer" | "lead" | "owner") && op == "transition" && state["ready"] != true {
             return Err("This action is unavailable through MCP".into());
         }
     }
     if op == "read" {
         return overview(&tx, &state);
     }
+    if op == "coverage_trend" {
+        return snapshots::coverage_trend(&tx, project, &state["revision"]);
+    }
+    if op == "trace_previous" {
+        return snapshots::previous_trace(&tx, project, &state["revision"]);
+    }
+    if op == "closure_inspect" {
+        return snapshots::closure_inspect(&tx, project, &state, input);
+    }
     if op == "draft" {
         write(&tx, input["body"].as_str().ok_or("Missing draft")?)?;
         tx.commit().map_err(sql)?;
         return Ok(json!("Draft saved"));
     }
-    check_role(role, op)?;
     let receipt = (op == "import")
         .then(|| Receipt::new(project, input))
         .transpose()?;
@@ -236,18 +241,100 @@ fn perform_inner(
     if input["version"] != state["version"] {
         return Err("Workspace changed. Reload before submitting.".into());
     }
+    if op == "planning" && input["section"] == "criteria" && role == "tester" {
+        let old = state["planning"]["criteria"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+        if input["rows"].as_array().is_some_and(|rows| rows.iter().any(|row|
+            row["status"] == "Waived" && !old.iter().any(|before|
+                before["id"] == row["id"] && ["status","waiverBy","waiverReason","waiverUntil","evidence"]
+                .iter().all(|key| before[*key].as_str().unwrap_or("") == row[*key].as_str().unwrap_or(""))))) {
+            return Err("QA Lead must approve planning waivers".into());
+        }
+    }
+    if role == "tester" && matches!(op,"case"|"case_update"|"case_batch") {
+        let rows = if op=="case_batch" { input["rows"].as_array().map(Vec::as_slice).unwrap_or(&[]) } else { std::slice::from_ref(input) };
+        let cases = state["cases"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+        if rows.iter().any(|row|row["review"]=="Ready" && !cases.iter().any(|old| !row["id"].is_null() &&
+            row["id"]==old["id"] && (old["review"].is_null() || old["review"]=="Ready"))) {
+            return Err("QA Lead must approve a test case".into());
+        }
+    }
+    let mut owned_input;
+    let input = if matches!(op,"ready"|"invalidate"|"readiness_override"|"environment_event"|"evidence_correct"|"risk_accept"|"risk_endorse"|"closure_settings"|"closure_approval"|"sign"|"assurance") {
+        owned_input = input.clone();
+        if matches!(op, "assurance" | "risk_accept" | "risk_endorse" | "closure_settings" | "closure_approval" | "sign") {
+            let actor = match caller {
+                Caller::Host(session, token) | Caller::DesktopAccount(session, token) => {
+                    auth::session_actor(&tx, session, token, role)?
+                }
+                _ if role == "personal" => "Personal".into(),
+                _ => role.into(),
+            };
+            // Never trust a client-supplied identity for an audit decision.
+            owned_input["actor"] = json!(actor);
+            let decision_role = if role == "owner" {
+                if op == "risk_endorse" || (op == "assurance" && input["action"] == "endorse") { "pm" } else { "lead" }
+            } else { role };
+            owned_input["actorRole"] = json!(decision_role);
+            if let Some(row) = owned_input.as_object_mut() {
+                row.remove("by");
+                row.remove("name");
+            }
+        } else {
+            owned_input["actor"] = json!(role);
+        }
+        &owned_input
+    } else { input };
     let mut detail = String::new();
     if let Some(r) = &receipt {
+        if input.get("reportBuild").is_some() && field(input, "reportBuild")? != state["build"] {
+            return Err("Report build does not match the current target build".into());
+        }
         let raw = input["raw"].as_str().ok_or("Missing report")?;
-        let items = plugins::parse(r.format, raw)?;
-        if role == "personal" {
-            personal_import(&mut state, r.format, items)?
-        } else {
-            import_from(&mut state, r.format, items)?
+        if raw.len()>4*1024*1024 { return Err("Report exceeds 4 MiB".into()); }
+        if input["retainReport"] == true {
+            if let Some(job)=import_review::duplicate(&tx,&state,r.format,raw)? {
+                return Err(format!("An identical report already exists for this build · J{job}"));
+            }
+        }
+        let mut items = plugins::parse(r.format, raw)?;
+        import_review::mappings(&mut items,input,&state)?;
+        let before=state["attempts"].as_array().map_or(0, Vec::len);
+        import_results(&mut state, r.format, items, input, role == "personal")?;
+        if let Some(attempts)=state["attempts"].as_array_mut() {
+            for attempt in attempts.iter_mut().skip(before) {
+                attempt["importReceipt"] = json!(r.key);
+            }
         }
         detail = format!("{} · {} · {}", r.format, r.key, r.hash);
     } else {
         match op {
+            "requirement" if input.get("comment").is_some() => {
+                if state["approved"] == true && role != "personal" {
+                    return Err("Approved baseline is immutable. Start a revision.".into());
+                }
+                let text = field(input, "comment")?;
+                let item = state["requirements"]
+                    .as_array_mut()
+                    .and_then(|rows| rows.iter_mut().find(|row| row["id"] == input["id"]))
+                    .ok_or("Unknown requirement")?;
+                if item["archived"] == true {
+                    return Err("Restore the requirement before commenting".into());
+                }
+                if item["comments"].is_null() {
+                    item["comments"] = json!([]);
+                }
+                let comments = item["comments"].as_array_mut().ok_or("Invalid comments")?;
+                if comments.len() >= 200 {
+                    return Err("Maximum 200 comments per requirement".into());
+                }
+                comments.push(json!({"text":text,"actor":role,"at":now()}));
+                detail = format!("Comment on requirement {}", input["id"]);
+            }
+            "risk_accept" => {
+                if role == "personal" { personal_apply(&mut state, op, input)?; }
+                else { apply(&mut state, op, input)?; }
+                detail = format!("{} · R-{} · {}", input["id"], input["riskId"], field(input, "actor")?);
+            }
             "snapshot" | "backup" => freeze(&tx, project, &state, op)?,
             "restore" => restore(&tx, project, input, &mut state)?,
             "export" => {
@@ -258,12 +345,18 @@ fn perform_inner(
                 };
                 detail = export(&tx, &reports, project, input)?;
             }
+            "sign" => {
+                freeze(&tx, project, &state, "backup")?;
+                if role == "personal" { personal_apply(&mut state,op,input)?; }
+                else { apply(&mut state,op,input)?; }
+            }
             "revise" => {
                 freeze(&tx, project, &state, "snapshot")?;
                 revise(&mut state)?
             }
             _ if role == "personal" => {
                 if state["approved"] == true
+                    && !(op == "planning" && is_planning_review(&state,input))
                     && (development(op, input)
                         || matches!(
                             op,
@@ -273,7 +366,10 @@ fn perform_inner(
                                 | "plan"
                                 | "scope"
                                 | "planning"
+                                | "planning_template"
                                 | "case"
+                                | "case_update"
+                                | "case_batch"
                         ))
                 {
                     freeze(&tx, project, &state, "snapshot")?;
@@ -286,8 +382,12 @@ fn perform_inner(
             _ => apply(&mut state, op, input)?,
         }
     }
-    if matches!(op, "planning" | "catalog") {
+    if op == "requirement_delete" {
+        detail = input["ids"].to_string();
+    } else if matches!(op, "planning" | "catalog") {
         detail = field(input, "section")?.to_owned();
+    } else if op == "assurance" {
+        detail = field(input, "action")?.to_owned();
     } else if op == "manual" {
         detail = input["category"]
             .as_str()
@@ -301,12 +401,30 @@ fn perform_inner(
             format!("MCP · {detail}")
         };
     }
+    if ci {
+        detail = if detail.is_empty() { "CI".into() } else { format!("CI · {detail}") };
+    }
     let job = log(&tx, role, op, &detail)?;
     if let Some(r) = receipt {
-        r.persist(&tx, job)?
+        if input["retainReport"]==true {
+            if let Some(attempts)=state["attempts"].as_array_mut() {
+                for attempt in attempts.iter_mut().rev().take_while(|a|a["importReceipt"] == r.key) {
+                    attempt["reportJob"]=json!(job);
+                }
+            }
+        }
+        r.persist(&tx, job)?;
+        if input["retainReport"]==true {
+            import_review::retain(&tx, job, &state, r.format, input["raw"].as_str().ok_or("Missing report")?)?;
+        }
     }
     if !matches!(op, "export" | "snapshot" | "backup") {
         save_state(&tx, &mut state, job)?
+    }
+    if matches!(op, "risk_accept" | "risk_endorse" | "sign" | "restore" | "closure_approval") {
+        if let Caller::Host(_, token) | Caller::DesktopAccount(_, token) = caller {
+            audit_action(&tx, token, op, channel, true, "")?;
+        }
     }
     tx.commit().map_err(sql)?;
     if portable && op == "backup" {
@@ -319,8 +437,9 @@ fn perform_inner(
         let id = input["id"].as_u64().unwrap_or_else(|| {
             state["requirements"]
                 .as_array()
-                .expect("saved requirement")
-                .len() as u64
+                .and_then(|rows| rows.last())
+                .and_then(|row| row["id"].as_u64())
+                .expect("saved requirement ID")
         });
         return Ok(json!({"id":id,"version":job}));
     }

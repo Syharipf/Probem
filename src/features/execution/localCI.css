@@ -1,41 +1,57 @@
-.localCI dl {
-  display: grid;
-  grid-template-columns: minmax(100px, 25%) minmax(0, 1fr);
-  gap: 10px 14px;
-  max-height: 260px;
-  overflow: auto;
-  padding: 12px 0;
+.localCI .integrationHint {
+  margin: 2px 0 8px;
+  color: var(--muted);
   font-size: 12px;
 }
+
+.localCI dl {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  gap: 4px 12px;
+  max-height: 240px;
+  overflow: auto;
+  margin: 6px 0 8px;
+  font-size: 12px;
+}
+
 .localCI dl > div {
   display: contents;
 }
+
 .localCI dt {
   color: var(--muted);
 }
+
 .localCI dd {
+  min-width: 0;
   margin: 0;
 }
+
 .localCI code {
   display: block;
+  overflow-wrap: anywhere;
   user-select: text;
 }
-.localCI code,
-.localCI p {
-  overflow-wrap: anywhere;
+
+.localCI .ciMessage:empty {
+  margin: 0;
 }
+
 .localCI h3 {
   font-size: 13px;
-  margin: 18px 0 8px;
+  margin: 8px 0 0;
 }
+
 .ciDestinations {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
+
 .ciDestinations button {
   border: 1px solid var(--border);
 }
+
 .ciDestinations svg {
   color: var(--muted);
   width: 13px;

@@ -1,6 +1,183 @@
 .accountSlot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
   flex: none;
+}
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.headerActions .accountSlot {
+  margin-left: 0;
+}
+.hostControl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hostControlStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.hostControlStatus > span {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.hostControlStatus[data-state="starting"] > span {
+  background: var(--accent);
+}
+.hostControlStatus[data-state="online"] > span {
+  background: #80cfb8;
+}
+.hostControlButton {
+  min-height: 30px;
+  padding-inline: 9px;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--canvas);
+  font-size: 11px;
+}
+.hostControlButton:hover:enabled {
+  border-color: var(--accent);
+  color: var(--bright);
+}
+.hostControlButton .lucide {
+  width: 14px;
+  height: 14px;
+}
+.hostControlError {
+  max-width: 190px;
+  color: #ef8e94;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.notificationMenu {
+  position: static;
+}
+.activityMenu {
+  position: static;
+}
+.notificationTrigger {
+  position: relative;
+}
+.notificationBadge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef8e94;
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+.notificationPopup {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 12px;
+  width: min(240px, calc(100% - 24px));
+  max-height: min(14rem, calc(100vh - 65px));
+  max-height: min(14rem, calc(100dvh - 65px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px;
+  border: 1px solid #383a41;
+  border-radius: 10px;
+  background: #202125;
+  box-shadow: 0 14px 44px #0006;
+  color: var(--text);
+  font-size: 12px;
+}
+.notificationPopup h2 {
+  color: var(--bright);
+  font-size: 14px;
+  font-weight: 590;
+}
+.notificationPopup p {
+  margin: 6px 0 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.notificationPopup > p {
+  color: var(--muted);
+}
+.activityPopup {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 12px;
+  width: min(320px, calc(100% - 24px));
+  max-height: min(18rem, calc(100vh - 65px));
+  max-height: min(18rem, calc(100dvh - 65px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px;
+  border: 1px solid #383a41;
+  border-radius: 10px;
+  background: #202125;
+  box-shadow: 0 14px 44px #0006;
+  color: var(--text);
+  font-size: 12px;
+}
+.activityPopup h2 {
+  color: var(--bright);
+  font-size: 14px;
+  font-weight: 590;
+}
+.activityEmpty {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.activityList {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.activityList li {
+  min-width: 0;
+  padding: 6px 2px;
+  border-top: 1px solid var(--border);
+}
+.activityList strong {
+  display: block;
+  color: var(--bright);
+  font-weight: 560;
+}
+.activityList p {
+  margin: 3px 0 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.activityList small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  white-space: normal;
+}
+.notificationItem button {
+  margin: 8px 0 0 auto;
+  min-height: 30px;
 }
 .accountMenu {
   position: relative;
@@ -165,6 +342,21 @@
     top: 51px;
     right: 8px;
   }
+  .notificationPopup,
+  .activityPopup {
+    right: 8px;
+  }
+  .headerActions,
+  .accountSlot,
+  .hostControl {
+    gap: 4px;
+  }
+  .hostControlStatus {
+    padding-inline: 6px;
+  }
+  .hostControlButton {
+    padding-inline: 6px;
+  }
 }
 .hostInstructions {
   display: grid;
@@ -201,6 +393,10 @@
 .guestInvites:empty {
   display: none;
 }
+.hostInviteSettings > p {
+  margin: 8px 0 12px;
+  color: var(--muted);
+}
 .guestRow {
   display: flex;
   align-items: center;
@@ -215,4 +411,186 @@
 }
 .guestRow button {
   flex-shrink: 0;
+}
+
+.accountRolePicker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.accountRolePicker > label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.accountRoleHint {
+  margin-top: -2px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.accountPopup .accountRolePicker { padding: 8px; }
+.accountRoleControl {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid #3c3f47;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #262830, #1d1e22);
+  color: var(--bright);
+}
+.accountRoleControl:hover { border-color: #5a4b33; }
+.accountRoleControl:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid #e7bf7c80;
+  outline-offset: 2px;
+}
+.accountRoleIcon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #e7bf7c33;
+  border-radius: 7px;
+  background: #e7bf7c1f;
+  color: var(--accent);
+  pointer-events: none;
+}
+.accountRoleIcon svg { width: 15px; height: 15px; }
+.accountRoleControl select {
+  grid-column: 2;
+  grid-row: 1;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--bright);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.accountRoleControl select:focus-visible { outline: none; }
+.accountRoleControl select:disabled { cursor: wait; opacity: 0.6; }
+.accountRoleChevron {
+  grid-column: 3;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.accountLogout {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.accountLogout svg { width: 16px; height: 16px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes accountMenuIn {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes accountDialogIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes accountAvatarIn {
+    from {
+      opacity: 0;
+      transform: scale(0.86);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .accountMenu .accountPopup {
+    transform-origin: top right;
+    animation: accountMenuIn 150ms var(--ease) both;
+  }
+  .accountMenu .accountPopup .accountIdentity .profileAvatar {
+    animation: accountAvatarIn 160ms var(--ease) both;
+  }
+  .accountDialog[open] {
+    animation: accountDialogIn 170ms var(--ease) both;
+  }
+  .accountTrigger {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease,
+      transform 120ms var(--ease);
+  }
+  .accountTrigger .profileAvatar,
+  .accountTrigger svg {
+    transition: transform 130ms var(--ease);
+  }
+  .accountTrigger:enabled:hover .profileAvatar { transform: scale(1.05); }
+  .accountTrigger:enabled:active { transform: scale(0.96); }
+  .accountRoleControl {
+    transition:
+      border-color 130ms var(--ease),
+      background-color 130ms var(--ease),
+      box-shadow 130ms var(--ease),
+      transform 130ms var(--ease);
+  }
+  .accountRoleIcon,
+  .accountRoleChevron {
+    transition:
+      transform 130ms var(--ease),
+      color 130ms var(--ease),
+      background-color 130ms var(--ease),
+      border-color 130ms var(--ease);
+  }
+  .accountRoleControl:focus-within .accountRoleChevron,
+  .accountRoleControl:hover .accountRoleChevron {
+    color: var(--accent);
+    transform: translateY(1px);
+  }
+  .accountRoleControl:has(select:open) .accountRoleChevron {
+    color: var(--accent);
+    transform: rotate(180deg);
+  }
+  .accountRoleControl:focus-within .accountRoleIcon {
+    background: #e7bf7c2e;
+  }
+  .accountPopup > button,
+  .accountLogout {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease,
+      transform 120ms var(--ease);
+  }
+  .accountPopup > button:enabled:active,
+  .accountLogout:enabled:active { transform: scale(0.985); }
 }

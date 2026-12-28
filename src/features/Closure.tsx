@@ -1,3 +1,4 @@
+import { isPerformance } from "./caseTypes";
 import { type Props, actions } from "./actions";
 import { Trace, Defects, latestByCase, CaseSelect } from "./Records";
 import { Table } from "./Table";
@@ -7,7 +8,7 @@ export function Closure(props: Props) {
   const s = w.state;
   const latest = latestByCase(props);
   const options = s.cases.filter(
-    (c) => c.gate === "latency" && latest.get(c.id)?.status === "fail",
+    (c) => isPerformance(c) && latest.get(c.id)?.status === "fail",
   );
   const { form } = actions(props);
   return (

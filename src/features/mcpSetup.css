@@ -45,17 +45,11 @@
 }
 .mcpDuration {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
-  max-width: 330px;
-  gap: 12px;
-}
-.mcpDuration > :is(label, div) {
-  min-width: 0;
-  display: grid;
+  max-width: 220px;
   gap: 6px;
   font-size: 13px;
 }
-.reqPage .mcpDuration :is(input, button.pickTrigger) {
+.reqPage .mcpDuration button.pickTrigger {
   min-height: 38px;
   padding-block: 0;
   font-size: 13px;
@@ -63,3 +57,20 @@
 .mcpSetup time {
   color: var(--bright);
 }
+
+.execPage.mcpSetup .mcpContext {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.mcpContext strong { flex: 1 1 16rem; min-width: 0; }
+.mcpContext span { font-size: 12px; color: var(--muted); }
+.execPage.mcpSetup > section {
+  border-top: 1px solid var(--border);
+  padding-block: 16px;
+}
+.execPage.mcpSetup h2 { margin-block: 0 8px; font-size: 15px; }
+.execPage.mcpSetup section p { margin-block: 6px; line-height: 1.55; }
+.mcpSetup pre { max-height: 36vh; overflow: auto; }

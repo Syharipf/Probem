@@ -1,9 +1,14 @@
+import { isCaseReady, isPerformance, matchesCaseVersion, releaseRole } from "../caseTypes";
 import { useEffect, useState } from "react";
 import { time } from "../../workspace";
 import { canTest, canApprove, type StageProps } from "../stage";
 import { Picker } from "../requirements/Picker";
 import { Metrics } from "./Metrics";
 import { Archive } from "./Archive";
+import { ClosureChecks, ClosureControls } from "./ClosureControls";
+import { closureData } from "./closureModel";
+import { Lessons } from "./Lessons";
+import { attemptMatchesBuild, evaluatePlanningCriteria } from "../planning/criteria";
 import "./closure.css";
 
 function Decision({
@@ -22,27 +27,35 @@ function Decision({
   const [expires, expire] = useState("");
   const [selected, select] = useState("");
   const [revision, confirm] = useState(false);
+  const [configDirty, editConfig] = useState(false);
   const gates = page === "Quality Gates";
-  const latest = new Map(s.attempts.map((a) => [a.case, a]));
+  const tests = new Map(s.cases.map((test) => [test.id, test]));
+  const latest = new Map(s.attempts.filter((attempt) => {
+    const test = tests.get(attempt.case);
+    return !!test && matchesCaseVersion(test, attempt) && attemptMatchesBuild(attempt, s.build);
+  }).map((attempt) => [attempt.case, attempt]));
   const failed = s.cases.filter(
-    (c) => c.gate === "latency" && latest.get(c.id)?.status === "fail",
+    (c) => {
+      const attempt = latest.get(c.id);
+      return !c.needsRetest && isCaseReady(c) && isPerformance(c) && releaseRole(c) === "mandatory" && attempt?.status === "fail";
+    },
   );
   const attempts = new Map(
     failed.map((c) => [String(latest.get(c.id)?.id), c]),
   );
   const current = attempts.get(selected);
   const open = new Set(
-    s.defects.filter((d) => d.status !== "closed").map((d) => d.case),
+    s.defects.filter((d) => d.status !== "closed").flatMap((d) => [d.case, ...(d.caseIds ?? [])]),
   );
   const blocked = busy || temporary;
   const restricted = !canApprove(role);
-  const locked = blocked || restricted || !s.ready;
+  const locked = blocked || restricted || !s.ready || configDirty;
   const expiry = Date.parse(expires);
   const dirty = !!(reason || expires || selected);
   useEffect(() => {
-    writing(dirty);
+    writing(dirty || configDirty);
     return () => writing(false);
-  }, [dirty, writing]);
+  }, [dirty, configDirty, writing]);
   function clear() {
     note("");
     expire("");
@@ -55,21 +68,28 @@ function Decision({
       s.metrics.total > 0 && s.metrics.total === s.metrics.mapped,
     ],
     [
-      "Requirement question notes resolved",
-      !s.requirements.some((r) => !r.archived && r.questions?.trim()),
+      "Blocking requirement questions resolved",
+      !s.requirements.some((r) => !r.archived &&
+        (r.questions?.trim() || r.clarifications?.some(row => row.blocking && row.status !== "Resolved"))),
     ],
     [
       "At least one mandatory case",
-      s.cases.some((c) => c.gate === "mandatory"),
+      s.cases.some((c) => isCaseReady(c) && releaseRole(c) === "mandatory"),
     ],
   ];
   const eligible = conditions.every(([, ok]) => ok);
+  const { settings, approvals } = closureData(s);
+  const due = new Date().toISOString().slice(0, 10);
+  const conditionsMissing = s.decision === "Conditional" && (!settings.conditions.length || settings.conditions.some((row) => row.due < due));
+  const approvalsMissing = s.decision !== "No-go" && settings.requireProductApproval &&
+    (approvals.length < 2 || new Set(approvals.map((entry) => entry.name.trim().toLowerCase())).size < 2);
+  const signBlocked = !gates && (conditionsMissing || approvalsMissing);
   const review = (
     <form
       className="closeForm"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (locked || !reason.trim()) return;
+        if (locked || signBlocked || !reason.trim()) return;
         if (gates && (!current || !(expiry > Date.now()))) return;
         if (
           await act(
@@ -90,8 +110,8 @@ function Decision({
         <>
           <Picker
             disabled={locked}
-            label="Failed latency case"
-            placeholder="Choose failed latency case"
+            label="Failed mandatory performance case"
+            placeholder="Choose failed performance case"
             options={[...attempts.keys()]}
             display={(id) => {
               const c = attempts.get(id);
@@ -132,6 +152,7 @@ function Decision({
           className="primary"
           disabled={
             locked ||
+            signBlocked ||
             !reason.trim() ||
             new TextEncoder().encode(reason).length > 4096 ||
             (gates && (!current || !(expiry > Date.now())))
@@ -165,6 +186,20 @@ function Decision({
       {!s.ready && (
         <p>Complete Readiness in Environment before a waiver or sign-off.</p>
       )}
+      <ClosureChecks w={w} go={go} />
+      <ClosureControls w={w} act={act} page={page} disabled={blocked || restricted || dirty} onDirty={editConfig} />
+      {!!s.planning?.criteria?.some(row => row.phase === "Exit") && (
+        <section className="stageCard">
+          <h2>Planning exit criteria</h2>
+          {evaluatePlanningCriteria(s).filter(c => c.row.phase === "Exit").map(c => (
+            <div className="closeRow" key={c.index}>
+              <span>{c.row.title}{c.actual !== undefined && " · Actual " + Number(c.actual.toFixed(2))}</span>
+              <span data-outcome={c.status === "Met" ? "Go" : c.status === "Waived" ? "Conditional" : "No-go"}>{c.status}{c.invalidWaiver && " · Invalid or expired waiver"}</span>
+            </div>
+          ))}
+          <button onClick={() => go("Entry & Exit Criteria")}>Review exit criteria</button>
+        </section>
+      )}
       {gates ? (
         <>
           <section className="stageCard">
@@ -182,7 +217,7 @@ function Decision({
                 <button
                   className="primary"
                   disabled={
-                    blocked || restricted || !eligible || guarded || dirty
+                    blocked || restricted || !eligible || guarded || dirty || configDirty
                   }
                   onClick={() => void act("approve")}
                 >
@@ -191,7 +226,7 @@ function Decision({
               ) : (
                 canTest(role) && (
                   <button
-                    disabled={blocked || guarded || dirty}
+                    disabled={blocked || guarded || dirty || configDirty}
                     onClick={() => confirm(!revision)}
                   >
                     {revision ? "Cancel" : "Start revision"}
@@ -200,7 +235,7 @@ function Decision({
               )}
               {s.approved && revision && (
                 <button
-                  disabled={blocked || guarded || dirty}
+                  disabled={blocked || guarded || dirty || configDirty}
                   className="primary"
                   onClick={async () => {
                     if (await act("revise")) confirm(false);
@@ -218,13 +253,13 @@ function Decision({
             )}
           </section>
           <section className="stageCard">
-            <h2>Latency waivers</h2>
+            <h2>Performance waivers</h2>
             <p>
               A waiver applies only to the latest failed latency attempt until
               it expires. Passing requires at least five samples and p95 ≤ 300
               ms.
             </p>
-            {failed.length || dirty ? review : <p>No failed latency cases.</p>}
+            {failed.length || dirty ? review : <p>No failed mandatory performance cases.</p>}
             {s.waivers.map((a, i) => (
               <div key={i} className="closeRow">
                 <div>
@@ -250,6 +285,11 @@ function Decision({
               {s.signoff ||
                 "No decision signed. Sign-off records the current decision, including No-go."}
             </p>
+            {!s.signoff && settings.requireDualSignature && role !== "personal" && (
+              <p>{s.activeSignatures?.length ?? 0} of 2 QA Lead signatures for this revision.</p>
+            )}
+            {conditionsMissing && <p>Save current conditions with an owner and due date for Conditional sign-off.</p>}
+            {approvalsMissing && <p>Record separate QA Lead and Product owner approvals for this decision.</p>}
             {review}
             <button onClick={() => go("Quality Gates")}>
               Review quality gates
@@ -269,11 +309,11 @@ function Decision({
             <div>
               TC-{c.id} · {c.title}
               <small>
-                {c.gate}
+                {releaseRole(c)}
                 {open.has(c.id) ? " · Open defect" : ""}
               </small>
             </div>
-            <span>{latest.get(c.id)?.status ?? "Not run"}</span>
+            <span>{c.needsRetest ? "Needs retest" : latest.get(c.id)?.status ?? "Not run"}</span>
           </div>
         ))}
       </section>
@@ -295,9 +335,11 @@ export function Closure(props: StageProps) {
         </p>
       )}
       {page === "Metrics & Analytics" ? (
-        <Metrics state={w.state} />
+        <Metrics {...props} />
       ) : page === "Reports" || page === "Archive" ? (
         <Archive key={page} {...props} />
+      ) : page === "Lessons Learned" ? (
+        <Lessons {...props} />
       ) : (
         <Decision key={page} {...props} />
       )}

@@ -1,4 +1,5 @@
 import type { Risk } from "../../workspace";
+import { overdue } from "./analysisDates";
 
 export const likelihoods = [
   "Rare",
@@ -23,7 +24,7 @@ export const matches = (r: Rating, cell?: Rating) =>
 
 export const riskCode = (id: number) => "R-" + String(id).padStart(3, "0");
 export const unresolved = (risk: Risk) =>
-  risk.status === "Open" || risk.status === "Mitigating";
+  risk.status === "Open" || risk.status === "Mitigating" || risk.status === "Pending approval" || overdue(risk.acceptance?.until);
 export const urgent = (risk: Risk) => unresolved(risk) && score(risk) >= 10;
 export const missingMitigation = (risk: Risk) =>
   urgent(risk) && !risk.mitigation.trim();

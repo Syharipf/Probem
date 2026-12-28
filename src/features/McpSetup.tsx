@@ -1,19 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { hosted, mcpEndpoint } from "../hosted";
-import { Copy } from "lucide-react";
+import { Copy, Check, RefreshCw } from "lucide-react";
 import type { StageProps } from "./stage";
 import { Picker } from "./requirements/Picker";
 import "./mcpSetup.css";
 
-const timeUnits = new Map([
-  ["Minutes", 1],
-  ["Hours", 60],
-  ["Days", 1440],
-]);
+const lifetimes: Record<string, number> = {
+  "1 day": 1440,
+  "1 week": 7 * 1440,
+  "1 month": 30 * 1440,
+};
 
 type Setup = { command: string; project: string } | { url: string };
 
-export function CopyConfiguration({ value }: { value: string }) {
+export function CopyConfiguration({
+  value,
+  guided = false,
+}: {
+  value: string;
+  guided?: boolean;
+}) {
+  useEffect(() => setMessage(""), [value]);
   const code = useRef<HTMLPreElement>(null);
   const [message, setMessage] = useState("");
   async function copy() {
@@ -34,18 +41,18 @@ export function CopyConfiguration({ value }: { value: string }) {
   return (
     <section>
       <div className="reqHeader">
-        <h2>MCP configuration</h2>
+        <h2>{guided ? "2 · Connect your client" : "MCP configuration"}</h2>
         <span role="status">{message}</span>
         <button type="button" onClick={copy}>
-          <Copy /> Copy configuration
+          {message === "Copied" ? <Check /> : <Copy />} Copy configuration
         </button>
       </div>
       <p>
-        Merge this entry into <code>mcpServers</code> if your harness uses that
-        format.{" "}
+        Merge this entry into <code>mcpServers</code> in your client’s JSON
+        configuration.{" "}
         {hosted
-          ? "Otherwise, select Streamable HTTP and use the URL shown below."
-          : "Otherwise, use the executable and arguments shown in the JSON."}
+          ? "For manual setup use Streamable HTTP with the URL below."
+          : "For manual setup use stdio with the command and arguments below."}
       </p>
       <pre ref={code} tabIndex={0} aria-label="MCP configuration">
         <code>{value}</code>
@@ -58,26 +65,23 @@ type Access = { file: NonNullable<StageProps["file"]>; role: string };
 
 export function ProjectToken({
   cloud = false,
+  ci = false,
   file,
   write,
   pending,
   setPending,
 }: Pick<Access, "file"> & {
   cloud?: boolean;
+  ci?: boolean;
   write: boolean;
   pending: boolean;
   setPending: (value: boolean) => void;
 }) {
   const [token, setToken] = useState("");
+  const [issuedWrite, setIssuedWrite] = useState(false);
   const [expiresAt, setExpiresAt] = useState<number>();
-  const [duration, setDuration] = useState("24");
-  const [unitName, setUnit] = useState("Hours");
-  const unit = timeUnits.get(unitName)!;
-  const limit = (365 * 24 * 60) / unit;
-  const valid =
-    /^[0-9]+$/.test(duration) &&
-    Number(duration) >= 1 &&
-    Number(duration) <= limit;
+  const [duration, setDuration] = useState("1 day");
+  const durationMinutes = lifetimes[duration];
   const [message, notify] = useState("");
   const [error, fail] = useState("");
   const [show, reveal] = useState(false);
@@ -88,17 +92,18 @@ export function ProjectToken({
     reveal(false);
     try {
       if (issue) {
-        if (!valid) return;
+        if (!durationMinutes) return;
         const grant = await file<{ token: string; expiresAt: number }>(
-          "mcp_issue",
-          { write, durationMinutes: Number(duration) * unit },
+          ci ? "ci_issue" : "mcp_issue",
+          { write, durationMinutes },
         );
         if (!grant?.token) throw new Error("Could not issue a token.");
+        setIssuedWrite(write);
         setToken(grant.token);
         setExpiresAt(grant.expiresAt);
         notify("Token issued.");
       } else {
-        await file("mcp_revoke");
+        await file(ci ? "ci_revoke" : "mcp_revoke");
         setToken("");
         setExpiresAt(undefined);
         notify("Project token revoked.");
@@ -120,55 +125,42 @@ export function ProjectToken({
   }
   return (
     <section>
-      <h2>Project token</h2>
+      <h2>{ci ? "CI import token" : cloud ? "Project token" : "1 · Create a project token"}</h2>
       <p>
-        One {hosted && "web "}token per account in this project. Issuing a token replaces the
-        previous one. Access and lifetime changes apply only when you issue a
-        new token.
+        One {hosted && "web "}token per account in this project. Issuing a token
+        replaces the previous one. Access and lifetime changes apply only when
+        you issue a new token.
       </p>
       <p>
-        {hosted ? (
+        {ci ? (
+          <>Set <code>PROBEM_CI_TOKEN</code> in the job that runs <code>probem import-report</code>.</>
+        ) : hosted ? (
           <>
             Save the token in your client’s secret manager and send it in the{" "}
-            <code>Authorization</code> header as <code>Bearer &lt;token&gt;</code>.
-            The configuration below omits credentials. Desktop tokens are separate.
+            <code>Authorization</code> header as{" "}
+            <code>Bearer &lt;token&gt;</code>. Desktop tokens are separate.
           </>
         ) : (
           <>
-            Set <code>PROBEM_MCP_TOKEN</code> for this MCP server only, then restart
-            the connection. Both read and write access require a token.{" "}
+            Set <code>PROBEM_MCP_TOKEN</code> for this MCP server only, then
+            restart the connection. Both read and write access require a token.{" "}
             {!cloud && "Issue a new token after moving the folder."}
           </>
         )}{" "}
         Keep the token out of chat and shared configuration files.
       </p>
       <div className="mcpDuration">
-        <label>
-          Token lifetime
-          <input
-            type="number"
-            min={1}
-            max={limit}
-            step={1}
-            disabled={pending}
-            value={duration}
-            aria-invalid={!valid}
-            onChange={(event) => setDuration(event.target.value)}
-          />
-        </label>
-        <div>
-          Unit
-          <Picker
-            label="Unit"
-            options={[...timeUnits.keys()]}
-            value={unitName}
-            disabled={pending}
-            onChange={setUnit}
-          />
-        </div>
+        Token lifetime
+        <Picker
+          label="Token lifetime"
+          options={Object.keys(lifetimes)}
+          value={duration}
+          disabled={pending}
+          onChange={setDuration}
+        />
       </div>
-      {!valid && <p role="alert">Enter a whole number from 1 to {limit}.</p>}
-      {expiresAt && (
+      <p>Tokens expire after at most one year. Issue a new token to extend access.</p>
+      {typeof expiresAt === "number" && (
         <p>
           Issued token expires{" "}
           <time dateTime={new Date(expiresAt * 1000).toISOString()}>
@@ -182,10 +174,10 @@ export function ProjectToken({
       <div className="mcpTokenActions">
         <button
           className="primary"
-          disabled={pending || !valid}
+          disabled={pending}
           onClick={() => change(true)}
         >
-          Issue {write ? "write" : "read-only"} token
+          {token ? "Replace" : "Issue"} {write ? "write" : "read-only"} token
         </button>
         <button disabled={pending} onClick={() => change(false)}>
           Revoke my token
@@ -201,9 +193,47 @@ export function ProjectToken({
           </>
         )}
       </div>
+      {token && (
+        <small role="status">
+          Issued access · {issuedWrite ? "Read and write" : "Read only"}
+          {issuedWrite !== write &&
+            " · Replace the token to apply your new selection."}
+        </small>
+      )}
       {show && token && <pre tabIndex={0}>{token}</pre>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function ConnectionPrompt({ remote }: { remote: boolean }) {
+  const prompt = [
+    "Use Probem MCP to summarize the project with probem_overview and list the first five requirements with their IDs, titles and statuses using probem_list.",
+    remote
+      ? "Use the project's Streamable HTTP connection."
+      : "If the tools are unavailable, follow the MCP instructions in this project's AGENTS.md if available.",
+    "Keep the token private.",
+  ].join(" ");
+  const [status, notify] = useState("");
+  return (
+    <section>
+      <div className="reqHeader">
+        <h2>3 · Test in chat</h2>
+        <span role="status">{status}</span>
+        <button type="button" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(prompt);
+            notify("Copied");
+          } catch {
+            notify("Select and copy the prompt below.");
+          }
+        }}>
+          <Copy /> Copy prompt
+        </button>
+      </div>
+      <p>Paste this into your connected AI client.{remote && " Keep the workspace server running."}</p>
+      <pre tabIndex={0}>{prompt}</pre>
     </section>
   );
 }
@@ -221,7 +251,9 @@ function Configuration({ role, file, ...setup }: Setup & Access) {
     ...(team ? ["--team"] : []),
     ...(write ? ["--write"] : []),
   ];
-  const folder = remote ? "web" : project.split(/[/\\]/).filter(Boolean).at(-1) ?? "";
+  const folder = remote
+    ? "web"
+    : (project.split(/[/\\]/).filter(Boolean).at(-1) ?? "");
   const label = folder
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -246,56 +278,59 @@ function Configuration({ role, file, ...setup }: Setup & Access) {
   );
   return (
     <>
-      {remote ? (
-        <p>
-          Connect your AI client using Streamable HTTP. Keep the workspace
-          server running. You can close this browser after setup.
-        </p>
-      ) : (
-        <p>
-          Use the same Probem executable for all projects. Each local MCP
-          connection uses <code>--project</code> to open one folder. This applies
-          to every role. Add a separate server entry and token for each project.
-        </p>
-      )}
-      <p>
-        {remote ? "Server URL" : "Project folder"} <strong>{project}</strong>
-        <br />
-        Current role{" "}
-        <strong>
+      <div className="mcpContext">
+        <strong>{project}</strong>
+        <span>{remote ? "Streamable HTTP" : "Local · stdio"}</span>
+        <span>
           {role === "lead" ? "QA Lead" : role[0].toUpperCase() + role.slice(1)}
-        </strong>
-      </p>
-      {(!team || role === "lead" || role === "developer" || role === "tester") && (
-        <label className="mcpWrite">
-          <input
-            type="checkbox"
-            checked={write}
-            disabled={pending}
-            onChange={(event) => allowWrite(event.target.checked)}
-          />
-          {remote ? "Allow write access for this token" : "Include write access in configuration"}
-        </label>
-      )}
-      <p>
-        {write
-          ? role === "lead"
-            ? "Full MCP access, including all Tester tools and defect status changes."
-            : role === "developer"
-              ? "Read project data and advance defect status through ready for retest."
-              : "Read and write access. Use this configuration with a client you trust to add project records."
-          : remote
-            ? "Read-only access."
-            : "Read-only access. The desktop window can be closed."}
-      </p>
+        </span>
+      </div>
+      <section>
+        <h2>Project access</h2>
+        {(!team ||
+          role === "owner" ||
+          role === "lead" ||
+          role === "developer" ||
+          role === "tester") && (
+          <label className="mcpWrite">
+            <input
+              type="checkbox"
+              checked={write}
+              disabled={pending}
+              onChange={(event) => allowWrite(event.target.checked)}
+            />
+            {remote
+              ? "Allow write access for this token"
+              : "Include write access in configuration"}
+          </label>
+        )}
+        <p>
+          {write
+            ? ["lead", "owner"].includes(role)
+              ? "Full MCP access, including all Tester tools and defect status changes."
+              : role === "developer"
+                ? "Read project data and advance defect status through ready for retest."
+                : "Read and write access. Use this configuration with a client you trust to add project records."
+            : remote
+              ? role === "pm"
+                ? "Product Managers have read-only MCP access."
+                : "Read-only access."
+              : role === "pm"
+                ? "Product Managers have read-only MCP access. The desktop window can be closed."
+                : "Read-only access. The desktop window can be closed."}
+        </p>
+      </section>
       <ProjectToken
-        key={String(write)}
         file={file}
         write={write}
         pending={pending}
         setPending={setPending}
       />
-      <CopyConfiguration key={config} value={config} />
+      {!remote && ["personal", "owner", "lead", "tester"].includes(role) && (
+        <ProjectToken ci file={file} write pending={pending} setPending={setPending} />
+      )}
+      <CopyConfiguration value={config} guided />
+      <ConnectionPrompt remote={remote} />
     </>
   );
 }
@@ -347,7 +382,7 @@ export function McpSetup({
               setRefreshed(await act("read"));
             }}
           >
-            Refresh project data
+            <RefreshCw /> Refresh project data
           </button>
         )}
       </div>

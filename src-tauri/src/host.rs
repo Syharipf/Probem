@@ -72,6 +72,7 @@ impl Access {
     }
 }
 struct Server {
+    root: PathBuf,
     projects: HashMap<String, PathBuf>,
     origins: Vec<String>,
     access: Mutex<Access>,
@@ -188,9 +189,10 @@ async fn execute(
         ))?
         .clone();
     let (action, key) = (op.to_string(), token.to_string());
+    let root = app.root.clone();
     let res = tokio::task::spawn_blocking(move || {
         let _guard = permit;
-        dispatch(&folder, &action, &key, &data)
+        dispatch(&root, &folder, &action, &key, &data)
     })
     .await
     .map_err(|_| {
@@ -221,7 +223,11 @@ async fn execute(
         Err(_) if op == "login" => {
             Err((StatusCode::UNAUTHORIZED, "Invalid project or login".into()))
         }
-        Err(e) if e.starts_with("Sign in") => Err((StatusCode::UNAUTHORIZED, e)),
+        Err(e) if e.starts_with("Sign in") || e.starts_with("Session ended") || e.starts_with("Session expired") => {
+            access.sessions.remove(token);
+            Err((StatusCode::UNAUTHORIZED, e))
+        }
+        Err(e) if e == "This account is not a member of this project" => Err((StatusCode::FORBIDDEN, e)),
         Err(e) => Err((StatusCode::BAD_REQUEST, e)),
     }
 }
@@ -267,9 +273,10 @@ async fn mcp(
         return error(StatusCode::SERVICE_UNAVAILABLE, "Busy");
     };
     let token = token.to_owned();
+    let root = app.root.clone();
     match tokio::task::spawn_blocking(move || {
         let _guard = permit;
-        crate::mcp::http_reply(&folder, &token, message)
+        crate::mcp::http_reply(&root, &folder, &token, message)
     })
     .await
     {
@@ -432,7 +439,8 @@ pub async fn run(mut args: impl Iterator<Item = OsString>) -> Result<(), String>
     if projects.is_empty() {
         return Err(usage.into());
     }
-    serve(projects, origins, quick, None, &mut None).await
+    let root = crate::accounts::installation_root()?;
+    serve(root, projects, origins, quick, None, &mut None).await
 }
 
 // An independent runtime ensures stopping a desktop host also drops open
@@ -448,7 +456,7 @@ struct DesktopHost {
 static DESKTOP: Mutex<Option<DesktopHost>> = Mutex::new(None);
 
 impl DesktopHost {
-    fn start(folder: PathBuf, owner: String) -> Result<Self, String> {
+    fn start(root: PathBuf, folder: PathBuf, owner: String) -> Result<Self, String> {
         validate(&folder)?;
         let (cancel, stop) = tokio::sync::oneshot::channel();
         let status = Arc::new(Mutex::new(json!({"starting":true,"running":false})));
@@ -466,7 +474,7 @@ impl DesktopHost {
                             let mut registration = None;
                             let result = tokio::select! {
                                 _ = stop => Ok(()),
-                                result = serve(projects,vec![LOCAL.into()],true,Some(shared.clone()), &mut registration) => result,
+                                result = serve(root, projects,vec![LOCAL.into()],true,Some(shared.clone()), &mut registration) => result,
                             };
                             if let Some(url) = registration {
                                 let _ = timeout(Duration::from_secs(3), publish::unregister(&url)).await;
@@ -502,7 +510,7 @@ pub fn signed_out(token: &str) {
         slot.take().unwrap().stop();
     }
 }
-pub fn control(folder: PathBuf, op: &str, token: String) -> Result<Value, String> {
+pub fn control(root: PathBuf, folder: PathBuf, op: &str, token: String) -> Result<Value, String> {
     let mut slot = DESKTOP.lock().map_err(|_| "Cannot manage host")?;
     if let Some(server) = slot.as_ref() {
         if server.folder != folder && !server.thread.is_finished() {
@@ -513,7 +521,7 @@ pub fn control(folder: PathBuf, op: &str, token: String) -> Result<Value, String
         }
     }
     if slot.is_none() && op == "host_start" {
-        *slot = Some(DesktopHost::start(folder.clone(), token)?)
+        *slot = Some(DesktopHost::start(root, folder.clone(), token)?)
     }
     if let Some(server) = slot.as_ref().filter(|s| s.folder == folder) {
         return Ok(server.status.lock().unwrap().clone());
@@ -522,6 +530,7 @@ pub fn control(folder: PathBuf, op: &str, token: String) -> Result<Value, String
 }
 
 async fn serve(
+    root: PathBuf,
     projects: HashMap<String, PathBuf>,
     mut origins: Vec<String>,
     quick: bool,
@@ -550,6 +559,7 @@ async fn serve(
         println!("Probem Host · {LOCAL}/?project={slug}");
     }
     let app = Arc::new(Server {
+        root,
         projects,
         origins,
         access: Mutex::default(),

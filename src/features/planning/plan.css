@@ -61,10 +61,6 @@
   :is([data-result="Met"], [data-result="Done"], [data-result="Accepted"]) {
   color: #94d8bb;
 }
-.planEmpty {
-  margin: 0;
-  padding: 20px 14px;
-}
 .planTrack,
 .planTrack i {
   display: block;
@@ -131,3 +127,12 @@
     width: 100%;
   }
 }
+
+.planSearchField { display: flex; max-width: 460px; align-items: center; margin: 14px 0; }
+.planLinks, .planSignals { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.planLinks > .reqPicker { flex: 1 0 100%; }
+.planLinks button, .planSignals button { background: var(--hover); white-space: normal; text-align: left; }
+.planSignals { margin-block: 12px; }
+.planSignal { display: block; margin-top: 4px; color: var(--muted); white-space: normal; }
+.planCaseDraft { border: 1px solid var(--border); padding: 10px; border-radius: 6px; margin-block: 10px; }
+.planCaseDraft textarea { resize: vertical; margin-block: 5px; }

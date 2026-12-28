@@ -1,3 +1,11 @@
+import { Copy, Download } from "lucide-react";
+import type { Attempt, Case, Payload } from "../../workspace";
+import type { Store } from "./model";
+import { browserDownload } from "../StageDownloads";
+import { criterionResults } from "./criterionStatus";
+import { templates, vagueWords, validateExamples, featureText } from "./criterionTools";
+import { CriterionCases } from "./CriterionCases";
+import { Examples } from "./Examples";
 import { SideEditor } from "../SideEditor";
 import { useState } from "react";
 import {
@@ -15,6 +23,11 @@ import { Picker } from "./Picker";
 import "./acceptance.css";
 
 type Props = {
+  cases: Case[];
+  attempts: Attempt[];
+  build?: string;
+  file?: Store["file"];
+  create: (payload: Payload) => Promise<boolean>;
   items: Requirement[];
   selected?: number;
   select: (id: number) => void;
@@ -47,6 +60,7 @@ function blank(rows: Criterion[]): Criterion {
   };
 }
 export function Acceptance({
+  cases, attempts, build, create, file,
   items,
   selected,
   select,
@@ -58,6 +72,11 @@ export function Acceptance({
   error,
   save,
 }: Props) {
+  const [linking, link] = useState<number>();
+  const [view, setView] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const getResult = criterionResults(cases, attempts, build);
   const [query, search] = useState("");
   const [missing, filter] = useState(false);
   const [draft, setDraft] = useState<Criterion>();
@@ -78,9 +97,36 @@ export function Acceptance({
       ? active.find((r) => r.id === editingId)
       : (visible.find((r) => r.id === selected) ?? visible[0]);
   const rows = record?.criteria ?? [];
-  const blocked = busy || !!draft;
+  const outcomes = new Map(rows.map((row) => [row.id, getResult(row)]));
+  const result = (row: Criterion) => outcomes.get(row.id)!;
+  const linkedRow = rows.find((row) => row.id === linking);
+  const blocked = busy || !!draft || !!linkedRow || exporting;
+  function openCases(row?: Criterion) {
+    link(row?.id);
+    lock(row ? record?.id : undefined);
+    writing(!!row);
+    remove(undefined);
+    if (record) select(record.id);
+  }
+  async function downloadFeature(requirement: Requirement) {
+    setExporting(true);
+    setExportError("");
+    try {
+      const filename = code(requirement.id) + ".feature";
+      const contents = featureText(requirement);
+      if (file) {
+        if (!await file("download_stage", { filename, contents })) return;
+      } else browserDownload(filename, contents, "text/plain;charset=utf-8");
+      notify({ id: requirement.id, message: "Exported " + filename });
+    } catch (e) {
+      setExportError(String(e));
+    } finally {
+      setExporting(false);
+    }
+  }
   function edit(value?: Criterion) {
     setDraft(value);
+    link(undefined);
     lock(value ? record?.id : undefined);
     writing(!!value);
     remove(undefined);
@@ -92,15 +138,19 @@ export function Acceptance({
     if (await save(record.id, next)) {
       edit();
       filter(false);
+      setView("");
       notify({ id: record.id, message });
     }
   }
   function submit() {
-    if (!draft) return;
+    if (!draft || exampleError || busy || locked) return;
     const clean = { ...draft };
     for (const key of [...steps, "text"] as const)
       clean[key] = clean[key].trim();
-    if (clean.format === "Text") clean.given = clean.when = clean.then = "";
+    if (clean.format === "Text") {
+      clean.given = clean.when = clean.then = "";
+      delete clean.examples;
+    }
     else clean.text = "";
     const next = rows.some((r) => r.id === clean.id)
       ? rows.map((r) => (r.id === clean.id ? clean : r))
@@ -113,6 +163,14 @@ export function Acceptance({
     void commit(next, "Order saved");
   }
   const fields = draft?.format === "Text" ? (["text"] as const) : steps;
+  const exampleError = draft?.format === "Gherkin" ? validateExamples(draft) : "";
+  const warnings = draft ? vagueWords(draft) : [];
+  const shown = (row: Criterion) => {
+    const outcome = result(row);
+    if (view === "No test cases") return !outcome.linked;
+    if (view === "Needs retest") return outcome.stale;
+    return !view || view === outcome.status;
+  };
   const oversized =
     draft &&
     fields.some((key) => new TextEncoder().encode(draft[key]).length > 4096);
@@ -159,6 +217,7 @@ export function Acceptance({
               max={active.length}
             />
             <button
+              className="filterToggle"
               disabled={blocked}
               aria-pressed={missing}
               onClick={() => {
@@ -197,6 +256,8 @@ export function Acceptance({
                     aria-current={record?.id === r.id ? "true" : undefined}
                     onClick={() => {
                       select(r.id);
+                      setView("");
+                      setExportError("");
                       remove(undefined);
                       notify(undefined);
                     }}
@@ -222,7 +283,33 @@ export function Acceptance({
                     <p>{record.description}</p>
                   </details>
                 )}
+                {exportError && <p role="alert">{exportError}</p>}
                 {error && <div role="alert">{error}</div>}
+                {!!rows.length && <div className="acLine acResults">
+                  <Picker label="Execution status" value={view} placeholder="All criteria"
+                    disabled={blocked} options={["Passed", "Failed", "Blocked", "Not tested", "No test cases", "Needs retest"]}
+                    onChange={setView} />
+                  {view && <button disabled={blocked} onClick={() => setView("")}>Clear filter</button>}
+                  <small>{rows.filter((row) => result(row).linked).length} of {rows.length} linked to tests</small>
+                  {rows.some((row) => row.format === "Gherkin") &&
+                    <button disabled={blocked} onClick={() => void downloadFeature(record)}
+                      title="Export Given / When / Then criteria for this requirement">
+                      <Download /> Export .feature
+                    </button>}
+                </div>}
+                {view && !rows.some(shown) && <p>No matching criteria.</p>}
+                {linkedRow && <CriterionCases criterion={linkedRow} requirement={record}
+                  cases={cases} error={error} locked={locked} busy={busy} close={() => openCases()}
+                  saveLinks={async (caseIds) => {
+                    const ok = await save(record.id, rows.map((row) => row.id === linkedRow.id ? { ...row, caseIds } : row));
+                    if (ok) { openCases(); setView(""); }
+                    return ok;
+                  }}
+                  create={async (payload) => {
+                    const ok = await create(payload);
+                    if (ok) { openCases(); setView(""); }
+                    return ok;
+                  }} />}
                 {notice?.id === record.id && (
                   <small role="status">
                     <Check /> {notice.message}
@@ -268,6 +355,16 @@ export function Acceptance({
                           }
                         />
                       </div>
+                      {!rows.some((row) => row.id === draft.id) && (
+                        <Picker label="Criterion template" value="" placeholder="Use a template…"
+                          options={Object.keys(templates)} disabled={busy}
+                          onChange={(name) => {
+                            if (!templates[name]) return;
+                            if ((draft.examples?.length || [draft.text, draft.given, draft.when, draft.then].some(Boolean))
+                              && !window.confirm("Replace this draft with the selected template?")) return;
+                            setDraft({ ...templates[name], id: draft.id });
+                          }} />
+                      )}
                       {fields.map((key, i) => (
                         <label key={key}>
                           {key === "text"
@@ -286,6 +383,23 @@ export function Acceptance({
                           />
                         </label>
                       ))}
+                      {warnings.length > 0 && <small className="acWarning">
+                        Clarify “{warnings.join("”, “")}” with a measurable limit or observable outcome.
+                      </small>}
+                      {draft.format === "Gherkin" && (
+                        <fieldset disabled={busy} className="outlineFields">
+                          <small>Use placeholders like {"<email>"} in steps and fictional data in examples.</small>
+                          {draft.examples?.length ? <Examples rows={draft.examples}
+                            change={(examples) => setDraft({ ...draft, examples: examples.length ? examples : undefined })} />
+                            : <button type="button" onClick={() => {
+                              const names = [...new Set(steps.flatMap((step) =>
+                                Array.from(draft[step].matchAll(/<([^<>\n]+)>/g), (match) => match[1])))];
+                              const headers = names.length ? names.slice(0, 10) : ["email"];
+                              setDraft({ ...draft, examples: [headers, headers.map(() => "")] });
+                            }}>Add Scenario Outline</button>}
+                        </fieldset>
+                      )}
+                      {exampleError && <small role="alert">{exampleError}</small>}
                       {oversized && (
                         <small role="alert">
                           Maximum 4,096 bytes per field.
@@ -303,7 +417,7 @@ export function Acceptance({
                           className="primary"
                           disabled={
                             busy ||
-                            oversized ||
+                            !!exampleError || oversized ||
                             fields.some((key) => !draft[key].trim())
                           }
                         >
@@ -329,10 +443,18 @@ export function Acceptance({
                   </section>
                 )}
                 {rows.map((row, i) =>
-                  row.id === draft?.id ? null : (
+                  row.id === draft?.id || !shown(row) ? null : (
                     <section className="acRow" key={row.id}>
                       <div className="acLine">
-                        <b>{acCode(row.id)}</b>
+                        <div className="acLine">
+                          <b>{acCode(row.id)}</b>
+                          <span className="acOutcome" data-status={result(row).status}>{result(row).status}</span>
+                          {result(row).stale && <small className="acWarning">Needs retest</small>}
+                          <button disabled={blocked} onClick={() => openCases(row)}
+                            aria-label={"Test cases for " + acCode(row.id)}>
+                            {result(row).linked ? result(row).linked + (result(row).linked === 1 ? " test case" : " test cases") : locked ? "No test cases" : "Link or create test case"}
+                          </button>
+                        </div>
                         {!locked && (
                           <div className="acActions">
                             <button
@@ -356,6 +478,11 @@ export function Acceptance({
                             >
                               <Pencil />
                             </button>
+                            <button disabled={blocked || rows.length >= 100}
+                              aria-label={"Duplicate " + acCode(row.id)} title="Duplicate criterion"
+                              onClick={() => edit({ ...row, id: blank(rows).id, caseIds: [] })}>
+                              <Copy />
+                            </button>
                             <button
                               disabled={blocked}
                               aria-label={"Delete " + acCode(row.id)}
@@ -376,6 +503,10 @@ export function Acceptance({
                           </p>
                         ))
                       )}
+                      {!!row.examples?.length && <details>
+                        <summary>Examples · {row.examples.length - 1}</summary>
+                        <Examples rows={row.examples} />
+                      </details>}
                       {removing === record.id + "-" + row.id && (
                         <div className="acActions">
                           Delete this criterion?

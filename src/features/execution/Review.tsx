@@ -1,10 +1,14 @@
 import { SideEditor } from "../SideEditor";
 import { FindingFiles } from "./FindingFiles";
 import { useState, useEffect } from "react";
-import { canTest, canApprove, type StageProps } from "../stage";
+import { canTest, canApprove, executionReady, type StageProps } from "../stage";
 import { Picker } from "../requirements/Picker";
 import { AttemptDetails, caseName } from "./Evidence";
 import { validText } from "./validation";
+import { evaluatePlanningCriteria, planningExecutionSuspended } from "../planning/criteria";
+import { DefectControls, DefectDetails, defectFields, defectPayload, validDefectFields } from "./DefectDetails";
+import { defectAge, defectId, failureDraft, latestFailures, similarDefects } from "./defectModel";
+import { ReadinessTools } from "../environment/ReadinessTools";
 
 const checks = {
   build: "Build verified",
@@ -13,16 +17,8 @@ const checks = {
   target: "Target approved",
   plugins: "Adapters verified",
 };
-export function Readiness({
-  w: { state: s },
-  role,
-  busy,
-  act,
-  writing,
-  temporary,
-  go,
-  guarded,
-}: StageProps) {
+export function Readiness(props: StageProps) {
+  const { w: { state: s }, role, busy, act, writing, temporary, go, guarded } = props;
   const [values, set] = useState<Record<string, boolean>>({});
   const [confirmRevision, confirm] = useState(false);
   const [reason, write] = useState("");
@@ -108,13 +104,15 @@ export function Readiness({
         {!s.ready && !readyEnabled && (
           <p>QA lead approval and confirmation required.</p>
         )}
-        {s.planning?.criteria
-          ?.filter((r) => r.phase === "Entry")
-          .map((r, i) => (
-            <p key={i}>
-              Entry · {r.title} · {r.status}
+        {evaluatePlanningCriteria(s)
+          .filter((c) => c.row.phase === "Entry" || c.row.phase === "Suspend" || c.row.phase === "Resume")
+          .map((c) => (
+            <p key={c.index}>
+              {c.row.phase} · {c.row.title} · {c.status}
+              {c.actual !== undefined && " · Actual " + Number(c.actual.toFixed(2))}
             </p>
           ))}
+        {planningExecutionSuspended(s) && <p role="status">Testing suspended by Planning criteria.</p>}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -174,6 +172,7 @@ export function Readiness({
           </footer>
         </form>
       </section>
+      <ReadinessTools {...props} />
     </>
   );
 }
@@ -197,24 +196,23 @@ export function Defects(props: StageProps) {
   const [adding, openForm] = useState(false);
   const [reproduction, describe] = useState("");
   const [query, search] = useState("");
-  const failures = [
-    ...new Map(s.attempts.map((a) => [a.case, a])).values(),
-  ].filter((a) => a.status === "fail");
+  const [view, show] = useState<"all" | "retest" | "known">("all");
+  const failures = latestFailures(s.attempts);
   const [id, pick] = useState("");
   const [title, write] = useState("");
-  const [owner, assign] = useState("");
-  const [severity, rate] = useState("");
+  const [metadata, edit] = useState(defectFields);
   const valid =
     (!reproduction.trim() || validText(reproduction)) &&
     validText(title) &&
-    (!owner.trim() || validText(owner));
+    validDefectFields(metadata);
   const dirty =
     !!files.length ||
     !!reproduction ||
     !!title ||
     !!id ||
-    !!owner ||
-    !!severity;
+    !!metadata.owner || !!metadata.severity || !!metadata.priority ||
+    !!metadata.caseIds.length || metadata.knownIssue ||
+    !!metadata.workaround || metadata.foundInProduction;
   useEffect(() => writing(dirty), [dirty, writing]);
   const reset = () => {
     openForm(false);
@@ -222,25 +220,41 @@ export function Defects(props: StageProps) {
     describe("");
     write("");
     pick("");
-    assign("");
-    rate("");
+    edit(defectFields());
   };
   const issue = failures.find((a) => String(a.id) === id);
-  const blocked = busy || !s.ready || !canTest(role);
+  const blocked = busy || !executionReady(s) || !canTest(role);
+  function chooseFailure(value: string) {
+    pick(value);
+    const attempt = failures.find(attempt => String(attempt.id) === value);
+    if (!attempt) return;
+    const draft = failureDraft(attempt, s.cases.find(test => test.id === attempt.case));
+    const previous = issue && failureDraft(issue, s.cases.find(test => test.id === issue.case));
+    if (!title.trim() || title === previous?.title) write(draft.title);
+    if (!reproduction.trim() || reproduction === previous?.reproduction) describe(draft.reproduction);
+    edit({ ...metadata, caseIds: metadata.caseIds.filter(id => id !== attempt.case) });
+  }
+  const similar = adding && title.trim() ? similarDefects(title, s.defects) : [];
+  const currentRevision = (defect: typeof s.defects[number]) => !defect.revision || defect.revision === s.revision;
+  const retestQueue = s.defects.filter(d => d.status === "ready-for-retest");
+  const knownIssues = s.defects.filter(d => d.knownIssue && d.status !== "closed");
   const label = (id: number) => {
     const c = s.cases.find((c) => c.id === id);
     return c ? caseName(c) : "Case " + id;
   };
   const filtered = [...s.defects]
     .reverse()
+    .filter(d => view === "all" || (view === "retest" ? retestQueue.includes(d) : knownIssues.includes(d)))
     .filter((d) =>
       [
-        "DEF-" + String(d.id).padStart(3, "0"),
+        defectId(d.id),
         d.title,
         d.owner,
         d.severity,
+        d.priority,
         d.status.replaceAll("-", " "),
         d.reproduction,
+        d.workaround,
       ].some((t) => t?.toLowerCase().includes(query.trim().toLowerCase())),
     );
   return (
@@ -266,8 +280,7 @@ export function Defects(props: StageProps) {
                   attachments: files,
                   reproduction: reproduction.trim() || undefined,
                   title: title.trim(),
-                  owner: owner.trim() || undefined,
-                  severity: severity || undefined,
+                  ...defectPayload(metadata),
                 }))
               )
                 reset();
@@ -280,13 +293,19 @@ export function Defects(props: StageProps) {
                   label="Latest failure"
                   value={id}
                   options={failures.map((a) => String(a.id))}
-                  onChange={pick}
+                  onChange={chooseFailure}
                   searchable
                   disabled={busy || !canTest(role)}
                   display={(v) => {
                     const a = failures.find((row) => String(row.id) === v);
                     return a
-                      ? "A" + v + " · " + label(a.case)
+                      ? [
+                        "A" + v,
+                        label(a.case),
+                        s.catalog?.datasets?.find(row => row.id === a.datasetId)?.title ?? a.datasetId,
+                        a.environment?.name ?? a.environment?.title,
+                        s.catalog?.devices?.find(row => row.id === a.deviceId)?.title ?? a.deviceId,
+                      ].filter(Boolean).join(" · ")
                       : "Choose a current failure";
                   }}
                 />
@@ -302,27 +321,11 @@ export function Defects(props: StageProps) {
                 />
               </label>
             </div>
-            <div className="execPair">
-              <div>
-                Severity
-                <Picker
-                  label="Severity"
-                  options={["Critical", "High", "Medium", "Low"]}
-                  value={severity}
-                  onChange={rate}
-                  clear
-                  disabled={busy || !canTest(role)}
-                />
-              </div>
-              <label>
-                Owner
-                <input
-                  value={owner}
-                  onChange={(e) => assign(e.target.value)}
-                  disabled={busy || !canTest(role)}
-                />
-              </label>
-            </div>
+            {!!similar.length && <div className="execContext" role="status">
+              <b>Similar open defects</b>
+              <ul>{similar.map(defect => <li key={defect.id}>{defectId(defect.id)} · {defect.title}</li>)}</ul>
+            </div>}
+            <DefectControls value={metadata} change={edit} cases={s.cases} primary={issue?.case} disabled={busy} />
             {issue && (
               <div className="failureContext">
                 <AttemptDetails
@@ -391,22 +394,29 @@ export function Defects(props: StageProps) {
               disabled={busy || adding}
               onClick={() => {
                 openForm(true);
-                if (failures.length === 1) pick(String(failures[0].id));
+                if (failures.length === 1) chooseFailure(String(failures[0].id));
               }}
             >
               Log defect
             </button>
           )}
         </div>
+        {!!s.defects.length && <div className="defectFilters filterChoices" role="group" aria-label="Filter defects">
+          <button aria-pressed={view === "all"} onClick={() => show("all")}>All</button>
+          <button aria-pressed={view === "retest"} onClick={() => show("retest")}>Ready for retest ({retestQueue.length})</button>
+          <button aria-pressed={view === "known"} onClick={() => show("known")}>Known issues ({knownIssues.length})</button>
+        </div>}
         {!s.defects.length && <p>No defects recorded yet.</p>}
         {filtered.length === 0 && !!s.defects.length && (
           <p>
             No matching defects.{" "}
-            <button onClick={() => search("")}>Clear search</button>
+            <button onClick={() => { search(""); show("all"); }}>Clear filters</button>
           </p>
         )}
-        {filtered.map((d) => {
-          const current = !d.revision || d.revision === s.revision;
+        {!!filtered.length && <div className="scrollRegion defectList" role="region" aria-label="Defect results" tabIndex={0}>{filtered.map((d) => {
+          const current = currentRevision(d);
+          const age = defectAge(d);
+          const reopens = d.history?.filter(event => event.status === "reopened").length ?? 0;
           const attempt = current
             ? s.attempts.find((a) => a.id === d.attempt)
             : undefined;
@@ -421,11 +431,13 @@ export function Defects(props: StageProps) {
               <summary>
                 <div>
                   <small>
-                    DEF-{String(d.id).padStart(3, "0")} · A{d.attempt} ·
+                    {defectId(d.id)} · A{d.attempt} ·
                     Revision {d.revision ?? s.revision}
                   </small>
                   <b>{d.title}</b>
-                  <small>{current ? label(d.case) : "Case " + d.case}</small>
+                  <small>{current ? label(d.case) : "Case " + d.case}
+                    {age !== null && ` · ${d.status === "closed" ? "Closed after" : "Open"} ${age} d`}{reopens > 0 && ` · Reopened ${reopens}`}
+                  </small>
                 </div>
                 <span>{d.owner || "Unassigned"}</span>
                 <span
@@ -436,6 +448,7 @@ export function Defects(props: StageProps) {
                   }
                 >
                   {d.severity || "Unrated"}
+                  {d.priority && <small>Priority {d.priority}</small>}
                 </span>
                 <strong
                   data-outcome={d.status === "closed" ? "pass" : "blocked"}
@@ -452,12 +465,13 @@ export function Defects(props: StageProps) {
                   <p>{d.reproduction}</p>
                 </div>
               )}
+              <DefectDetails defect={d} cases={s.cases} label={current ? label : id => `Case ${id}`} editable={current && canTest(role)} busy={busy} act={act} />
               <FindingFiles
                 file={file}
                 ids={d.attachments}
                 disabled={busy}
                 append={
-                  current && canTest(role) && s.ready
+                  current && canTest(role) && executionReady(s)
                     ? (id) =>
                         act("finding_files", {
                           kind: "defect",
@@ -498,7 +512,7 @@ export function Defects(props: StageProps) {
                 <button
                   className="primary"
                   disabled={
-                    busy || !s.ready || (!canTest(role) && role !== "developer")
+                    busy || !executionReady(s) || (!canTest(role) && role !== "developer")
                   }
                   onClick={() => act("transition", { id: d.id })}
                 >
@@ -514,7 +528,7 @@ export function Defects(props: StageProps) {
               )}
             </details>
           );
-        })}
+        })}</div>}
       </section>
     </>
   );

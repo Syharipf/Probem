@@ -1,0 +1,24 @@
+.techniqueEditor {
+  margin: 22px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.techniqueEditor h2, .techniqueEditor h3 { margin: 0 0 12px; color: var(--bright); font-size: 14px; }
+.techniqueEditor p { color: var(--muted); margin: 8px 0 12px; }
+.techniqueEditor p[role="alert"] { color: #f1a095; }
+.techniqueFields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.techniqueFields > label, .techniqueFields > div > label { display: grid; gap: 5px; min-width: 0; }
+.techniqueFields > div > label { margin-bottom: 5px; }
+.techniqueFields textarea { resize: vertical; min-width: 0; }
+.techniqueFields input, .techniqueFields textarea { width: 100%; box-sizing: border-box; }
+.techniqueWide { grid-column: 1/-1; }
+.techniqueRange { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.techniqueMetrics { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.techniqueMetrics progress { flex: 1; min-width: 100px; accent-color: var(--accent); }
+.techniqueBlock { margin-top: 18px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.techniqueBlock > button, .techniqueActions { margin-top: 12px; }
+.techniqueRule, .techniqueDraft { padding: 14px 0; border-top: 1px solid var(--border); }
+.techniqueRule strong, .techniqueDraft strong { display: block; margin-bottom: 10px; color: var(--bright); }
+.techniqueRule > button { margin-top: 8px; }
+.techniqueActions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+@container (max-width:560px) { .techniqueFields, .techniqueRange { grid-template-columns: 1fr; } }

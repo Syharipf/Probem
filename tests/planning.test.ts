@@ -38,7 +38,8 @@ test("Decisions require evidence and measurable targets", () => {
   for (const status of ["Waived", "Met"]) {
     expect(validateRow("criteria", { ...row, status })).toBeTruthy();
     expect(
-      validateRow("criteria", { ...row, status, evidence: "Report" }),
+      validateRow("criteria", { ...row, status, evidence: "Report",
+        ...(status === "Waived" ? { waiverReason: "Approved exception", waiverBy: "QA Lead", waiverUntil: "2099-12-31" } : {}) }),
     ).toBeUndefined();
   }
   const quality = {

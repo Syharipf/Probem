@@ -1,12 +1,14 @@
 # Probem Host
 
+Lihat [Login dan hak akses proyek](access.md) untuk sesi lintas proyek, penugasan peran, dan persetujuan.
+
 Desktop dan server membaca file `.probem/workspace.sqlite` yang sama. Komputer pemilik harus menyala dan server harus berjalan. Saat hosting melalui tombol desktop, biarkan Probem terbuka. Server CLI dapat berjalan sendiri. Buat backup sebelum mengubah akses proyek.
 
 ## Mulai dari desktop
 
 1. Di desktop, buka folder proyek. Pilih **Akun → Host workspace → Start Server**. Pemilik proyek Personal bisa langsung memulai. Jika proyek sudah memakai kata sandi, masuk sebagai `lead`.
 2. Setelah **Server online**, pilih **Viewer**, **Developer**, atau **Tester** lalu klik **Create invite link**. Salin dan kirim satu tautan berbeda per orang lewat kanal pribadi. Orang pertama yang menekan **Join workspace** dan berhasil masuk mendapat role yang dipilih. Tautan kedaluwarsa setelah 24 jam.
-3. Tamu membuka tautan atau menempelkan token di [Probem](https://probem.syharipf.my.id/). Tekan **Join workspace** untuk memakai undangan. Di browser pribadi, centang **Resume on this trusted browser** sebelum bergabung agar sesi bisa dilanjutkan hingga delapan jam sejak bergabung. Jika browser ditutup sebelum membuat passkey, buka alamat proyek tanpa token di browser tersebut. Jika tidak mencentang opsi tadi, sesi kedaluwarsa, atau memakai browser lain, minta host mencabut akses lama dan membuat tautan baru. **My profile** menyimpan nama tampilan di proyek. Nama tampilan dipilih sendiri dan tidak memverifikasi identitas.
+3. Halaman awal [Probem](https://probem.syharipf.my.id/) menampilkan formulir username dan kata sandi. Tamu membuka tautan undangan untuk menampilkan formulir khusus undangan. Tekan **Join workspace** untuk memakai undangan. Di browser pribadi, centang **Resume on this trusted browser** sebelum bergabung agar sesi bisa dilanjutkan hingga delapan jam sejak bergabung. Jika browser ditutup sebelum membuat passkey, buka alamat proyek tanpa token di browser tersebut. Jika tidak mencentang opsi tadi, sesi kedaluwarsa, atau memakai browser lain, minta host mencabut akses lama dan membuat tautan baru. **My profile** menyimpan nama tampilan di proyek. Nama tampilan dipilih sendiri dan tidak memverifikasi identitas.
 4. Di [domain tim](https://probem.syharipf.my.id/), pilih **Create passkey** setelah bergabung, lalu konfirmasi dengan PIN atau biometrik. Anggota lama dapat mendaftarkan passkey selama akses lamanya masih aktif. Saat kembali, pilih **Use passkey** di browser yang mendukung pengelola kredensial tersebut. Keanggotaan berlaku sampai dicabut melalui **Host workspace → Revoke**. Keluar mengakhiri sesi tanpa menghapus passkey. Pengelola kredensial dapat menyinkronkan passkey ke perangkat lain. Tanpa passkey, undangan baru hanya membuka sesi sementara. Pilih **My profile → Create passkey** sebelum menutup halaman bila sebelumnya memilih **Not now**. Jika passkey hilang, cabut akses lama dan kirim undangan baru.
 5. Tutup panel untuk tetap bekerja. **Stop Server** atau keluar dari aplikasi menutup akses web. Satu folder bisa aktif pada domain tim dalam satu waktu. Akun lokal dengan kata sandi tetap tersedia di **Team access** bila diperlukan.
 
@@ -57,7 +59,7 @@ Deploy `dist-pages/` ke Pages. Dengan variabel tersebut, browser menghubungi bac
 
 ## Perilaku sinkronisasi
 
-- Server memeriksa versi SQLite setiap detik untuk sesi web aktif dan mengirim nomor versi lewat WebSocket. Browser mengambil data terbaru setelah perubahan. Desktop mode tim yang aktif memeriksa versi lokal setiap 1,5 detik.
-- Saat ada draf, selesaikan atau salin draf dahulu. Jika versi sudah berubah, simpan ulang berdasarkan versi terbaru. Penulisan versi lama ditolak. Browser mencoba menyambung kembali saat jaringan pulih. Sesi web berlaku delapan jam.
+- Server memeriksa versi SQLite setiap detik untuk sesi web aktif dan mengirim nomor versi lewat WebSocket. Browser mengambil data terbaru setelah perubahan, memeriksa ulang saat tab aktif, dan memeriksa versi lewat HTTP setiap 1,5 detik jika WebSocket terputus. Desktop mode tim yang aktif memeriksa versi lokal setiap 1,5 detik.
+- Saat ada draf, selesaikan atau salin draf dahulu. Jika versi sudah berubah, simpan ulang berdasarkan versi terbaru. Penulisan versi lama ditolak. Browser mencoba menyambung kembali saat jaringan pulih. Memuat ulang tab yang sama mempertahankan sesi selama token masih berlaku dan alamat server tetap sama. Browser menyimpan token sesi di penyimpanan tab tanpa menyimpan kata sandi. Sesi web berakhir saat keluar, server dimulai ulang, atau setelah delapan jam.
 - Data STLC yang tersimpan dapat dibaca anggota proyek. Periksa teks manual untuk informasi sensitif. File lampiran, bukti otomatis mentah, riwayat lokal, token, skrip, variabel, dan konfigurasi endpoint tetap di perangkat pemilik. Eksekusi lokal dan keputusan rilis tetap melalui desktop.
 - Uji dengan membuka **Analysis → Requirements → Details** di browser dan menyimpan requirement baru di desktop. Judul baru akan muncul tanpa publikasi manual. Untuk menghentikan akses anggota, hapus akun dari **Team access**.

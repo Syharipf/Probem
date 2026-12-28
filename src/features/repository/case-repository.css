@@ -1,0 +1,35 @@
+.caseRepository { container-type: inline-size; }
+.caseToolbar { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin: 14px 0; }
+.caseToolbar > .reqSearch { display: flex; align-items: center; }
+.caseToolbar > .reqPicker { min-width: min(160px, 100%); }
+.caseTable { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+.caseTable table { border-collapse: collapse; width: 100%; text-align: left; }
+.caseTable :is(th, td) { padding: 10px 13px; font-weight: 450; }
+.caseTable thead { background: #222328; color: var(--muted); font-size: 12px; }
+.caseTable tbody tr + tr { border-top: 1px solid var(--border); }
+.caseTable tbody small { display: block; }
+.caseTable th:nth-last-child(5) { width: 43%; }
+.caseTable .caseRowTitle { text-align: left; padding: 3px 5px; width: 100%; justify-content: space-between; gap: 5px; white-space: normal; }
+.caseRowTitle strong { color: var(--bright); font-weight: 550; overflow-wrap: anywhere; }
+.caseTable [data-review] { display: inline-block; background: #2b2d32; padding: 2px 6px; border-radius: 4px; }
+.caseTable [data-review="Ready"] { color: #9bdeca; background: #203832; }
+.caseTable [data-review="In review"] { color: #f5ca85; background: #382e21; }
+.caseRepository .caseWarning { color: #ef9a9e; }
+.caseForm fieldset { display: grid; gap: 12px; margin: 0; padding: 0; min-width: 0; border: 0; }
+.caseForm :is(label, .caseLinks) { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.caseForm label > .reqPicker { width: 100%; }
+.caseForm input, .caseForm textarea { width: 100%; }
+.caseFormGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr)); gap: 10px; }
+.caseChips { display: flex; flex-wrap: wrap; gap: 4px; }
+.caseChips button { max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; background: var(--hover); }
+.caseSteps ol { padding-left: 24px; }
+.caseSteps li + li { margin-top: 11px; }
+.caseSteps li::marker { color: var(--accent); }
+.caseSteps li > button { margin-top: 4px; }
+.caseForm footer { margin-top: 12px; gap: 6px; }
+.caseVersionHistory, .caseSharedPreview { margin: 8px 0; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.caseRepository pre { overflow-wrap: anywhere; white-space: pre-wrap; }
+.caseRepository summary { cursor: pointer; color: var(--bright); }
+.caseImport ul { padding: 0; list-style: none; max-height: 50vh; overflow-y: auto; }
+.caseImport li { border-bottom: 1px solid var(--border); padding: 8px 3px; overflow-wrap: anywhere; }
+.caseImport li small { display: block; }

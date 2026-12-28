@@ -94,39 +94,126 @@ fn copy_files(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
-fn stage(dir: &Path, legacy: &Path, project: &str, backup: bool) -> Result<()> {
+// Access state lives outside the workspace database now. A restored backup is
+// content only: never carry old passwords, MCP grants or web sessions across.
+fn scrub_access(dir: &Path) -> Result<()> {
+    let db = Connection::open_with_flags(
+        dir.join(DB),
+        OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(|_| IO)?;
+    db.execute_batch(
+        "PRAGMA secure_delete=ON;
+         DROP TABLE IF EXISTS mcp_grants;
+         DROP TABLE IF EXISTS guest_passkeys;
+         DROP TABLE IF EXISTS guest_members;
+         DROP TABLE IF EXISTS guest_invites;
+         DROP TABLE IF EXISTS users;
+         VACUUM;",
+    )
+    .map_err(|_| IO)?;
+    Ok(())
+}
+
+fn stage(
+    dir: &Path,
+    source_dir: Option<&Path>,
+    project: &str,
+    backup: bool,
+    scrub: bool,
+) -> Result<()> {
     fs::write(dir.join(".gitignore"), "*\n").map_err(|_| IO)?;
     for name in ["attachments", "reports", "evidence"] {
         fs::create_dir(dir.join(name)).map_err(|_| IO)?;
     }
     let dest = dir.join(DB);
-    if database(legacy)? {
-        let source = Connection::open_with_flags(
-            legacy.join(DB),
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )
-        .map_err(|_| IO)?;
-        source
-            .backup(MAIN_DB, &dest, None)
-            .map_err(|_| "Cannot safely copy the legacy database.")?;
-    } else if backup {
-        return Err(INVALID.into());
-    } else {
+    if let Some(legacy) = source_dir {
+        if database(legacy)? {
+            let source = Connection::open_with_flags(
+                legacy.join(DB),
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+            )
+            .map_err(|_| IO)?;
+            source
+                .backup(MAIN_DB, &dest, None)
+                .map_err(|_| "Cannot safely copy the legacy database.")?;
+        } else if backup {
+            return Err(INVALID.into());
+        }
+    }
+    if scrub {
+        scrub_access(dir)?;
+    } else if !dest.try_exists().map_err(|_| IO)? {
         Connection::open(&dest)
             .and_then(|db| db.execute_batch("PRAGMA user_version=0"))
             .map_err(|_| IO)?;
     }
-    copy_files(&legacy.join("attachments"), &dir.join("attachments"))?;
-    if backup {
-        copy_files(&legacy.join("evidence"), &dir.join("evidence"))?;
-    } else {
-        copy_files(&legacy.join("exports"), &dir.join("reports"))?;
+    if let Some(legacy) = source_dir {
+        copy_files(&legacy.join("attachments"), &dir.join("attachments"))?;
+        if backup {
+            copy_files(&legacy.join("evidence"), &dir.join("evidence"))?;
+        } else {
+            copy_files(&legacy.join("exports"), &dir.join("reports"))?;
+        }
     }
+    write_manifest(dir, project)
+}
+
+fn write_manifest(dir: &Path, project: &str) -> Result<()> {
     fs::write(
         dir.join("project.json"),
         serde_json::json!({"version":1,"id":project}).to_string(),
     )
     .map_err(|_| IO.into())
+}
+
+pub(crate) fn recover(folder: &Path, expected: &str, backup: Option<&Path>) -> Result<String> {
+    directory(folder)?;
+    if inspect(&folder.join(".probem"))?.is_some() {
+        return Err("An existing .probem folder must be preserved. Check the project path.".into());
+    }
+    if let Some(source) = backup {
+        let dir = if source.ends_with(".probem") {
+            source.to_path_buf()
+        } else {
+            source.join(".probem")
+        };
+        if portable_id(&dir)? != expected {
+            return Err("This backup belongs to another project.".into());
+        }
+        for sub in ["attachments", "evidence", "reports"] {
+            directory(&dir.join(sub))?;
+        }
+        if !database(&dir)? {
+            return Err(INVALID.into());
+        }
+        let db = Connection::open_with_flags(
+            dir.join(DB),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .map_err(|_| IO)?;
+        if db
+            .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
+            .map_err(|_| INVALID)?
+            != "ok"
+            || !db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='live')",
+                    [],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(|_| INVALID)?
+        {
+            return Err(INVALID.into());
+        }
+        drop(db);
+        publish(folder, Some(&dir), expected, true, true)?;
+        Ok(expected.to_owned())
+    } else {
+        let identity = format!("P{}", uuid::Uuid::new_v4().simple());
+        let result = publish(folder, None, &identity, false, false);
+        result.map(|_| identity)
+    }
 }
 
 pub fn prepare(folder: &Path, legacy: &Path, project: &str) -> Result<PathBuf> {
@@ -157,7 +244,7 @@ pub fn prepare(folder: &Path, legacy: &Path, project: &str) -> Result<PathBuf> {
         }
         return Ok(dir);
     }
-    publish(folder, legacy, project, false)
+    publish(folder, Some(legacy), project, false, false)
 }
 
 pub fn backup(dir: &Path, project: &str) -> Result<PathBuf> {
@@ -171,21 +258,47 @@ pub fn backup(dir: &Path, project: &str) -> Result<PathBuf> {
     directory(&backups)?;
     let folder = backups.join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&folder).map_err(|_| IO)?;
-    let result = publish(&folder, dir, project, true);
+    let result = publish(&folder, Some(dir), project, true, false);
     if result.is_err() {
         let _ = fs::remove_dir(folder);
     }
     result
 }
 
-fn publish(folder: &Path, legacy: &Path, project: &str, backup: bool) -> Result<PathBuf> {
+pub(crate) fn stage_external_backup(dir: &Path, project: &str, folder: &Path) -> Result<PathBuf> {
+    if portable_id(dir)? != project {
+        return Err(INVALID.into());
+    }
+    let staged = publish(folder, Some(dir), project, true, false)?;
+    let db = Connection::open_with_flags(
+        staged.join(DB),
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(|_| IO)?;
+    if db
+        .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
+        .map_err(|_| INVALID)?
+        != "ok"
+    {
+        return Err(INVALID.into());
+    }
+    Ok(staged)
+}
+
+fn publish(
+    folder: &Path,
+    legacy: Option<&Path>,
+    project: &str,
+    backup: bool,
+    scrub: bool,
+) -> Result<PathBuf> {
     let dir = folder.join(".probem");
     let tmp = folder.join(format!(".probem-stage-{}", uuid::Uuid::new_v4()));
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder.create(&tmp).map_err(|_| IO)?;
-    let result = stage(&tmp, legacy, project, backup).and_then(|_| {
+    let result = stage(&tmp, legacy, project, backup, scrub).and_then(|_| {
         if inspect(&dir)?.is_some() {
             return Err(INVALID.into());
         }

@@ -17,7 +17,7 @@ type StageDownloadProps = {
 };
 
 const stageNames = ["All stages", ...stages.map((stage) => stage.name)];
-function browserDownload(filename: string, contents: string, type: string) {
+export function browserDownload(filename: string, contents: string, type: string) {
   const url = URL.createObjectURL(
     new Blob(
       [

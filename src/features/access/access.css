@@ -1,0 +1,181 @@
+.execPage.accessPage {
+  max-width: 760px;
+}
+.accessPage .reqHeader {
+  margin-bottom: 2px;
+}
+.accessPage .reqHeader h1 small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.accessIntro {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 10px;
+}
+.accessNotice {
+  border: 1px solid #5b4c31;
+  border-radius: 8px;
+  background: #282218;
+  color: #e9d3a8;
+  font-size: 12px;
+  padding: 8px 10px;
+  margin: 0 0 5px;
+  white-space: normal;
+}
+.accessNotice b {
+  color: var(--bright);
+}
+.accessError {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border: 1px solid #5b3636;
+  border-radius: 8px;
+  background: #2a1b1b;
+  color: #f1a095;
+  padding: 10px 12px;
+}
+.accessError p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 12px;
+  white-space: normal;
+}
+.accessSection {
+  border-top: 1px solid var(--border);
+  padding-block: 10px;
+}
+.accessPage .accessSection h2 {
+  margin: 0 0 8px;
+}
+.accessSection h2 small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+  margin-left: 4px;
+}
+.accessFacts {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+.accessFacts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.accessFacts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.accessFacts dd {
+  color: var(--bright);
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.accessOperations {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.accessOperation {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.accessOperation[data-allowed="true"] {
+  border-color: #354b41;
+}
+.accessOperation[data-allowed="false"] {
+  border-color: #553a3a;
+}
+.accessOperationHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.accessOperationHead > span:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.accessOperationHead strong {
+  color: var(--bright);
+  font-weight: 560;
+}
+.accessOperationHead code {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.accessVerdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.accessOperation[data-allowed="true"] .accessVerdict {
+  color: #94d8bb;
+}
+.accessOperation[data-allowed="false"] .accessVerdict {
+  color: #f1a095;
+}
+.accessReason {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 5px 0 0;
+  white-space: normal;
+}
+.accessEmpty {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+.accessPermissionGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.scrollRegion.accessPermissionViewport {
+  max-height: min(19rem, max(7rem, 38vh), calc(100vh - 7rem));
+  max-height: min(19rem, max(7rem, 38dvh), calc(100dvh - 7rem));
+}
+@container (min-width: 650px) {
+  .accessPermissionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
+  }
+}
+@container (max-width: 649px) {
+  .scrollRegion.accessPermissionViewport {
+    max-height: min(11rem, max(6rem, 22vh), calc(100vh - 7rem));
+    max-height: min(11rem, max(6rem, 22dvh), calc(100dvh - 7rem));
+  }
+}
+@container (max-width: 520px) {
+  .accessFacts div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    align-items: start;
+    gap: 4px 10px;
+  }
+  .accessFacts dd {
+    text-align: left;
+  }
+  .accessOperationHead {
+    gap: 8px;
+  }
+}

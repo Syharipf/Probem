@@ -1,9 +1,32 @@
 mod passkeys;
 use super::*;
+use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior;
 use uuid::Uuid;
 
 const INVALID: &str = "Invite or device access expired, used or revoked.";
+
+fn ensure_guest_tables(tx: &rusqlite::Transaction<'_>) -> Result<()> {
+    for (table, columns) in [
+        ("guest_invites", "id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('tester','developer','viewer','pm')), credential TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL"),
+        ("guest_members", "id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('tester','developer','viewer','pm')), credential TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL, name TEXT NOT NULL"),
+    ] {
+        let definition = tx.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", [table], |row| row.get::<_,String>(0)).optional().map_err(sql)?;
+        if let Some(definition) = definition {
+            if definition.contains("'pm'") { continue; }
+            let old = format!("{table}_assurance_migration");
+            tx.execute_batch(&format!(
+                "ALTER TABLE {table} RENAME TO {old};
+                 CREATE TABLE {table}({columns});
+                 INSERT INTO {table} SELECT * FROM {old};
+                 DROP TABLE {old};"
+            )).map_err(sql)?;
+        } else {
+            tx.execute_batch(&format!("CREATE TABLE {table}({columns});")).map_err(sql)?;
+        }
+    }
+    Ok(())
+}
 
 fn secret() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
@@ -34,22 +57,13 @@ pub(crate) fn guest_admin(db: &mut Connection, op: &str, data: &Value) -> Result
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
-    tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS guest_invites(
-        id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('tester','developer','viewer')),
-        credential TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS guest_members(
-        id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('tester','developer','viewer')),
-        credential TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL, name TEXT NOT NULL);
-        DELETE FROM guest_invites WHERE expires<=unixepoch();
-        DELETE FROM guest_members WHERE expires>0 AND expires<=unixepoch();",
-    )
-    .map_err(sql)?;
+    ensure_guest_tables(&tx)?;
+    tx.execute_batch("DELETE FROM guest_invites WHERE expires<=unixepoch(); DELETE FROM guest_members WHERE expires>0 AND expires<=unixepoch();").map_err(sql)?;
     let mut response = json!({});
     match op {
         "invite_create" => {
             let role = field(data, "role")?;
-            if !matches!(role, "viewer" | "developer" | "tester") {
+            if !matches!(role, "viewer" | "developer" | "tester" | "pm") {
                 return Err("Invalid guest role".into());
             }
             let id = Uuid::new_v4().simple().to_string();
@@ -187,8 +201,13 @@ fn issue(
         token,
         Session {
             guest: true,
+            web: true,
+            expires: chrono::Utc::now().timestamp() + crate::accounts::SESSION_SECONDS,
             project: project.into(),
+            username: format!("guest-{id}"),
             account: id,
+            version: 0,
+            selected_role: None,
             hash,
         },
     );
@@ -230,6 +249,25 @@ fn single_use_guest() {
     let link = guest_admin(&mut db, "invite_create", &json!({"role":"viewer"})).unwrap();
     db.execute("UPDATE guest_invites SET expires=1", [])
         .unwrap();
+    assert!(guest_access(
+        &mut db,
+        "project",
+        "join",
+        "",
+        &json!({"invite":link["urlToken"]})
+    )
+    .is_err());
+}
+
+#[test]
+fn expired_invitations_are_removed_and_rejected() {
+    let mut db = Connection::open_in_memory().unwrap();
+    let link = guest_admin(&mut db, "invite_create", &json!({"role":"viewer"})).unwrap();
+    assert_eq!(link["items"].as_array().unwrap().len(), 1);
+    assert_eq!(link["items"][0]["pending"], true);
+    db.execute("UPDATE guest_invites SET expires=1", []).unwrap();
+    let list = guest_admin(&mut db, "invite_list", &json!({})).unwrap();
+    assert!(list["items"].as_array().unwrap().is_empty());
     assert!(guest_access(
         &mut db,
         "project",

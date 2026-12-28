@@ -33,21 +33,11 @@
 .evidenceFilters {
   gap: 4px 12px;
 }
-.reqPage .evidenceFilters button {
-  color: var(--muted);
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-  padding: 9px 4px;
-}
 .evidenceFilters button span {
   padding: 0 6px;
   background: var(--hover);
   border-radius: 5px;
   font-size: 11px;
-}
-.reqPage .evidenceFilters button[aria-pressed="true"] {
-  color: var(--bright);
-  border-color: var(--accent);
 }
 .evidenceMeta {
   justify-content: space-between;
@@ -72,9 +62,6 @@
   background: #25262b;
   color: var(--muted);
   font-weight: 500;
-  position: sticky;
-  top: -22px;
-  z-index: 1;
 }
 .evidenceLine :is(.attemptCode, time, svg, small) {
   color: var(--muted);
@@ -84,6 +71,11 @@
 }
 .attemptCode small {
   display: block;
+}
+.attemptSource small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .evidenceLine .attemptTitle {
   white-space: normal;

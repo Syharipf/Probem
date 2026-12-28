@@ -1,6 +1,7 @@
 :root {
   color-scheme: dark;
-  --search-inset: 16px;
+  --search-inset: 18px;
+  --search-icon-gap: 14px;
   --canvas: #191a1d;
   --sidebar: #151619;
   --rail: min(258px, 75vw);
@@ -51,18 +52,113 @@ button:enabled:hover {
   outline: 2px solid #e1dbce;
   outline-offset: -2px;
 }
+.scrollRegion,
+.tableScroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  max-height: max(0px, calc(100vh - clamp(96px, 19vh, 170px)));
+  max-height: max(0px, calc(100dvh - clamp(96px, 19dvh, 170px)));
+}
+.scrollRegion:focus-visible,
+.tableScroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.scrollRegion > .scrollHeader {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.scrollRegion table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #202125;
+  color: var(--muted);
+}
 .lucide {
   width: 16px;
   height: 16px;
   stroke-width: 1.7;
   flex: none;
 }
-input[type="search"],
-.reqPage input[type="search"] {
+input[type="search"] {
   min-width: 0;
   min-height: 38px;
-  padding: 8px var(--search-inset);
+  padding-block: 8px;
+  padding-inline: var(--search-inset);
   line-height: 20px;
+}
+.reqSearch {
+  flex: 1 1 210px;
+  min-width: min(210px, 100%);
+}
+.reqToolbar > .reqPicker,
+.riskFilters > .reqPicker,
+.questionFilters > .reqPicker,
+.caseToolbar > .reqPicker {
+  flex: 0 1 160px;
+  min-width: min(160px, 100%);
+}
+.filterChoices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.filterChoices > button,
+button.filterToggle {
+  min-height: 34px;
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--muted);
+}
+.filterChoices > button:enabled:hover,
+.filterChoice:enabled:hover,
+button.filterToggle:enabled:hover {
+  border-color: #51545c;
+  background: var(--hover);
+  color: var(--bright);
+}
+.filterChoices > button[aria-pressed="true"],
+button.filterToggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--hover);
+  color: var(--bright);
+}
+.filterChoices > span {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.filterChoices > span:has(.filterChoice[aria-pressed="true"]) {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.filterChoice {
+  min-height: 34px;
+  background: transparent;
+  color: var(--muted);
+}
+.filterChoice[aria-pressed="true"] {
+  color: var(--bright);
+}
+.filterChoice:enabled:hover {
+  background: var(--hover);
+  color: var(--bright);
+}
+.savedFilters > .reqPicker {
+  flex: 0 1 160px;
+  min-width: min(160px, 100%);
+}
+.reqToolbar > button {
+  min-height: 38px;
+}
+button.filterToggle {
+  min-height: 38px;
 }
 .search {
   display: flex;
@@ -76,9 +172,8 @@ input[type="search"],
   pointer-events: none;
   color: var(--muted);
 }
-:is(.reqSearch, .search) > input[type="search"],
-.reqPage .reqSearch > input[type="search"] {
-  padding-inline-start: calc(var(--search-inset) + 16px + 12px);
+:is(.reqSearch, .search):has(> svg) > input[type="search"] {
+  padding-inline-start: calc(var(--search-inset) + 16px + var(--search-icon-gap));
 }
 span {
   overflow: hidden;
@@ -264,11 +359,26 @@ kbd {
 .tree {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 12px 0;
-  flex: 1 0 auto;
+  min-height: 0;
+  padding-top: 12px;
+  flex: 1 1 auto;
 }
-.tree > .group > .disclosure {
+.stages {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.assuranceNavigation {
+  margin-top: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.tree > .stages > .group > .disclosure,
+.tree > .bottom > .group > .disclosure {
   font-weight: 550;
 }
 .children {
@@ -299,8 +409,15 @@ button[aria-current="page"] {
   color: var(--accent);
 }
 .bottom {
-  padding-top: 14px;
-  margin-top: auto;
+  flex: none;
+  padding: 8px 0 12px;
+  border-top: 1px solid var(--border);
+}
+
+.assuranceNavigation {
+  border-top: 1px solid var(--line, #363940);
+  margin-top: 0.4rem;
+  padding-top: 0.35rem;
 }
 .icon {
   padding: 0;
@@ -314,6 +431,7 @@ main {
   flex: 1;
   min-width: 0;
   overflow: auto;
+  view-transition-name: app-content;
 }
 .breadcrumb {
   display: flex;
@@ -474,6 +592,21 @@ button:enabled:active {
       opacity 115ms,
       transform 125ms var(--ease);
   }
+  .filterChoices > button,
+  button.filterToggle {
+    transition:
+      background-color 115ms,
+      border-color 115ms,
+      color 115ms;
+  }
+  .filterChoice {
+    transition:
+      background-color 115ms,
+      color 115ms;
+  }
+  .filterChoices > span {
+    transition: border-color 115ms, background-color 115ms;
+  }
   button:enabled:active {
     transform: scale(0.98);
     transition-duration: 60ms;
@@ -610,5 +743,252 @@ button:enabled:active {
       border-color 130ms,
       background-color 130ms,
       box-shadow 130ms;
+  }
+}
+
+summary {
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+summary:hover {
+  color: var(--bright);
+}
+:is(input:not([type="checkbox"]), select, textarea) {
+  transition:
+    border-color 130ms var(--ease),
+    background-color 130ms var(--ease),
+    color 130ms var(--ease);
+}
+
+@keyframes content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes content-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(app-content) {
+    animation: content-exit 110ms ease-in both;
+  }
+  ::view-transition-new(app-content) {
+    animation: content-enter 180ms var(--ease) both;
+  }
+  .accountPopup,
+  .notificationPopup,
+  .activityPopup,
+  details[open] > :not(summary) {
+    animation: reveal 155ms var(--ease) both;
+  }
+  .uiSurfaceReveal {
+    animation: fade 150ms var(--ease) both;
+  }
+}
+
+@supports (transition-behavior: allow-discrete) {
+  dialog {
+    opacity: 0;
+    transform: translateY(5px) scale(0.99);
+    transition:
+      opacity 145ms ease-out,
+      transform 175ms var(--ease),
+      display 175ms,
+      overlay 175ms;
+    transition-behavior: allow-discrete;
+  }
+  dialog[open] {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: translateY(5px) scale(0.99);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(app-content) {
+    animation: content-exit 100ms ease-out both;
+  }
+  ::view-transition-new(app-content),
+  .accountPopup,
+  .notificationPopup,
+  .activityPopup,
+  .crumbList,
+  details[open] > :not(summary) {
+    animation: fade 100ms ease-out both;
+  }
+  .uiSurfaceReveal {
+    animation: fade 100ms ease-out both;
+  }
+  dialog {
+    transform: none;
+    transition:
+      opacity 100ms ease-out,
+      display 100ms,
+      overlay 100ms;
+  }
+  input[type="checkbox"]:enabled:active {
+    transform: none;
+  }
+}
+
+/* Progressive enhancement for native single-selection dropdowns. */
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) {
+      appearance: base-select;
+      border: 1px solid #3c3f47;
+      border-radius: 8px;
+      background: #202125;
+      color: var(--bright);
+      font: inherit;
+      line-height: 1.35;
+      padding: 7px 10px;
+      cursor: pointer;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"]))::picker-icon {
+      color: var(--muted);
+      font-size: 10px;
+      margin-inline-start: 6px;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])):not(:disabled):hover {
+      border-color: #5a4b33;
+      background: #24262c;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])):not(:disabled):open {
+      border-color: var(--accent);
+      background: #24262c;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])):disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"]))::picker(select) {
+      appearance: base-select;
+      margin: 6px 0;
+      padding: 6px;
+      border: 1px solid #3c3f47;
+      border-radius: 12px;
+      background: #202125;
+      box-shadow:
+        0 14px 44px #0008,
+        0 2px 8px #0004;
+      color: var(--text);
+      min-width: min(12rem, calc(100vw - 16px));
+      min-width: min(anchor-size(width), 26rem, calc(100vw - 16px));
+      max-width: min(26rem, calc(100vw - 16px));
+      max-height: min(22rem, 60dvh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: #4b4e57 transparent;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      line-height: 1.35;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option::checkmark {
+      content: "✓";
+      order: 1;
+      margin-inline-start: auto;
+      visibility: hidden;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:checked::checkmark {
+      visibility: visible;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:disabled {
+      background: transparent;
+      color: #8a8f99;
+      opacity: 1;
+      cursor: not-allowed;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:checked:disabled::checkmark {
+      color: #8a8f99;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:checked {
+      background: #e7bf7c14;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:not(:disabled):hover,
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:not(:disabled):focus {
+      background: #2b2d34;
+      color: var(--bright);
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:checked:not(:disabled):hover,
+    select:where(:not([multiple]):is(:not([size]), [size="1"])) option:checked:not(:disabled):focus {
+      background: #e7bf7c29;
+      color: var(--accent);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes picker-enter {
+        from {
+          opacity: 0;
+          transform: translateY(-4px) scale(0.985);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+      select:where(:not([multiple]):is(:not([size]), [size="1"])) {
+        transition:
+          border-color 130ms var(--ease),
+          background-color 130ms var(--ease),
+          color 130ms var(--ease);
+      }
+      select:where(:not([multiple]):is(:not([size]), [size="1"]))::picker-icon {
+        transition:
+          color 130ms var(--ease),
+          transform 130ms var(--ease);
+      }
+      select:where(:not([multiple]):is(:not([size]), [size="1"])):is(:hover, :focus-visible, :open)::picker-icon {
+        color: var(--accent);
+      }
+      select:where(:not([multiple]):is(:not([size]), [size="1"])):open::picker-icon {
+        transform: rotate(180deg);
+      }
+      select:where(:not([multiple]):is(:not([size]), [size="1"])):open::picker(select) {
+        animation: picker-enter 140ms var(--ease) both;
+      }
+    }
   }
 }

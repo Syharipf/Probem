@@ -3,24 +3,29 @@ import { useState, useEffect } from "react";
 import type { Payload, Session } from "../workspace";
 import type { Store } from "./requirements/model";
 import { SideEditor } from "./SideEditor";
+import { HostInvites } from "./HostControls";
 
-type Member = { username: string; role: string; builtin: boolean };
+type Member = { username: string; role: string; builtin: boolean; roles?: string[]; temporaryUntil?: number; member?: boolean };
+const roleOptions = Object.entries({ lead: "QA Lead", tester: "Tester", developer: "Developer", pm: "Product Manager", viewer: "Viewer" });
+
 export const labels: Record<string, string> = {
+  owner: "Installation owner",
   lead: "QA Lead",
   tester: "Tester",
   developer: "Developer",
   viewer: "Viewer",
+  pm: "Product Manager",
 };
 export function TeamAccess({
   close,
-  sharing,
+  allowInvites,
   request,
   session,
   change,
   disabled,
 }: {
   close: () => void;
-  sharing?: () => void;
+  allowInvites?: boolean;
   request: NonNullable<Store["file"]>;
   session: Session;
   change: (session?: Session) => void;
@@ -33,7 +38,8 @@ export function TeamAccess({
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const setup = session.role === "personal";
-  const lead = session.role === "lead";
+  const lead = session.role === "lead" || session.role === "owner";
+  const owner = session.role === "owner";
   useEffect(() => {
     if (!lead) return;
     let live = true;
@@ -77,20 +83,14 @@ export function TeamAccess({
       error={error}
     >
       <div className="teamAccessPanel">
-        {sharing && (
+        {allowInvites && (
           <section className="teamInvite">
             <h2>Invite by link</h2>
             <p>
               Choose a role and share a single-use link. Guests can join without
               a password.
             </p>
-            <button
-              className="primary"
-              disabled={busy || disabled}
-              onClick={sharing}
-            >
-              Host workspace
-            </button>
+            <HostInvites request={request} />
           </section>
         )}
         <section>
@@ -104,20 +104,54 @@ export function TeamAccess({
             <dt>Tester</dt>
             <dd>Plan and run tests, log defects and verify fixes.</dd>
             <dt>Developer</dt>
-            <dd>Triage defects and mark fixes ready for retest.</dd>
+            <dd>Triage defects, mark fixes ready for retest and comment on assurance cases.</dd>
+            <dt>Product Manager</dt>
+            <dd>Read assurance reviews and endorse accepted gaps.</dd>
             <dt>Viewer</dt>
             <dd>Read project data without making changes.</dd>
           </dl>
         </section>
         {lead && (
           <section>
-            <h2>Local accounts · {members.length}</h2>
-            <p>Password access for this project folder.</p>
+            <h2>Project members · {members.filter((m) => m.member !== false).length}</h2>
+            <p>Accounts sign in once. Membership grants access to this project.</p>
             <div className="teamAccounts">
-              {members.map((m) => (
+              {members.filter((m) => m.member !== false).map((m) => (
                 <div className="teamMember" key={m.username}>
                   <b>{m.username}</b>
-                  <span>{labels[m.role]}</span>
+                  <span>{(m.roles ?? [m.role]).map((role) => labels[role] ?? role).join(", ")}</span>
+                  {m.temporaryUntil && <small>QA Lead until {new Date(m.temporaryUntil * 1000).toLocaleString()}</small>}
+                  {!m.builtin && !disabled && (
+                    <details>
+                      <summary>Manage {m.username}</summary>
+                      {owner && <form onSubmit={(event) => {
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        void submit("set_role", { username: m.username, role: data.get("role") });
+                      }}>
+                        <label>Role for all memberships
+                          <select defaultValue={m.role} name="role">
+                            {roleOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                          </select>
+                        </label>
+                        <button disabled={busy}>Save role</button>
+                      </form>}
+                      {m.role !== "lead" && (m.temporaryUntil ? (
+                        <button disabled={busy} onClick={() => void submit("clear_delegation", {username: m.username})}>End delegation</button>
+                      ) : (
+                        <form onSubmit={(event) => {
+                          event.preventDefault();
+                          const data = new FormData(event.currentTarget);
+                          void submit("delegate_lead", { username: m.username, minutes: Number(data.get("hours")) * 60 });
+                        }}>
+                          <label>Delegate QA Lead for hours
+                            <input required type="number" name="hours" min={1} max={168} defaultValue={24} />
+                          </label>
+                          <button disabled={busy}>Delegate QA Lead</button>
+                        </form>
+                      ))}
+                    </details>
+                  )}
                   {!m.builtin &&
                     (pending === m.username ? (
                       <>
@@ -149,7 +183,18 @@ export function TeamAccess({
             </div>
           </section>
         )}
-        <details>
+        {lead && <details>
+          <summary>Add an existing account to this project</summary>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            void submit("add_member", Object.fromEntries(new FormData(form)), form);
+          }}>
+            <label>Username<input name="username" required maxLength={48} /></label>
+            <button disabled={busy || disabled}>Add member</button>
+          </form>
+        </details>}
+        {(setup || lead) && <details>
           <summary>
             {setup ? "Set up local passwords (optional)" : "Add local account"}
           </summary>
@@ -195,9 +240,7 @@ export function TeamAccess({
                   <label>
                     Role
                     <select name="role" defaultValue="developer">
-                      <option value="developer">Developer</option>
-                      <option value="viewer">Viewer</option>
-                      <option value="tester">Tester</option>
+                      {roleOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                     </select>
                   </label>
                 </>
@@ -222,7 +265,7 @@ export function TeamAccess({
               </button>
             </fieldset>
           </form>
-        </details>
+        </details>}
       </div>
     </SideEditor>
   );

@@ -3,7 +3,7 @@
   font-size: 12px;
 }
 .reqPage button.pickTrigger {
-  height: 33px;
+  height: 38px;
   gap: 7px;
   min-width: 0;
   width: 100%;
@@ -84,7 +84,7 @@
   margin-bottom: 4px;
   color: var(--muted);
   padding: 4px var(--search-inset);
-  gap: 12px;
+  gap: var(--search-icon-gap);
 }
 .reqPage .pickSearch input[role="combobox"] {
   padding: 6px 0;

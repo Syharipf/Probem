@@ -1,8 +1,10 @@
-import { useId, useState } from "react";
+import { overdue } from "./analysisDates";
+import { useId, useMemo, useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import type { Assessment, CheckKey, Requirement } from "../../workspace";
 import { code } from "./model";
 import { Picker } from "./Picker";
+import { questionsByRequirement } from "./questionLinks";
 import "./testability.css";
 
 const checks: [CheckKey, string, string][] = [
@@ -45,20 +47,16 @@ type Props = {
   showDetails: () => void;
   error: string;
   save: (id: number, value: Assessment) => Promise<boolean>;
+  clarify: (id: number, assessment: Assessment) => Promise<boolean>;
 };
-function blockers(r: Requirement) {
-  return (r.clarifications ?? []).filter(
-    (q) => q.blocking && q.status !== "Resolved",
-  );
-}
-function summary(value: Assessment, record: Requirement) {
+function summary(value: Assessment, hasBlockers: boolean) {
   const outcomes = Object.values(value.checks);
   const passed = outcomes.filter((x) => x === "Pass").length;
   const blocked = outcomes.filter((x) => x === "Blocked").length;
   const skipped = outcomes.filter((x) => x === "NA").length;
   const pending = checks.length - outcomes.length;
   const status =
-    blocked || blockers(record).length
+    blocked || hasBlockers
       ? "Blocked"
       : pending === checks.length
         ? "Not reviewed"
@@ -80,11 +78,21 @@ export function Testability({
   showDetails,
   error,
   save,
+  clarify,
 }: Props) {
+  const questions = useMemo(() => questionsByRequirement(items), [items]);
+  const blockers = (r: Requirement) => (questions.get(r.id) ?? []).filter(
+    ({ q }) => q.blocking && q.status !== "Resolved",
+  );
   const hintId = useId();
   const active = items.filter((r) => !r.archived);
   const [draft, setDraft] = useState<{ id: number; value: Assessment }>();
   const [saved, setSaved] = useState<number>();
+  const blockedGroups = checks.map(([key, name]) => ({
+    name, rows: active.filter((r) => r.testability?.checks[key] === "Blocked"),
+  }));
+  blockedGroups.push({ name: "Blocking clarifications", rows: active.filter((r) => blockers(r).length > 0) });
+  const blockedTotal = new Set(blockedGroups.flatMap(({ rows }) => rows.map((r) => r.id))).size;
   const record =
     active.find((r) => r.id === (draft?.id ?? selected)) ?? active[0];
   if (!record)
@@ -103,12 +111,16 @@ export function Testability({
   );
   const original = record.testability ?? blank;
   const value = draft?.value ?? original;
-  const { passed, blocked, skipped, pending, status } = summary(value, record);
+  const blockingQuestions = blockers(record);
+  const { passed, blocked, skipped, pending, status } = summary(value, blockingQuestions.length > 0);
   const oversized = new TextEncoder().encode(value.notes).length > 4096;
+  const missingNotes = (blocked > 0 || skipped > 0) && !value.notes.trim();
   const disabled = locked || busy;
   function change(next: Assessment) {
     const dirty =
       next.notes !== original.notes ||
+      (next.owner ?? "") !== (original.owner ?? "") ||
+      (next.dueDate ?? "") !== (original.dueDate ?? "") ||
       checks.some(([key]) => next.checks[key] !== original.checks[key]);
     setDraft(dirty ? { id: record.id, value: next } : undefined);
     setSaved(undefined);
@@ -122,7 +134,7 @@ export function Testability({
     change({ ...value, checks: next });
   }
   async function commit() {
-    if (!draft || oversized || disabled) return;
+    if (!draft || oversized || missingNotes || disabled) return;
     if (await save(record.id, { ...value, notes: value.notes.trim() })) {
       setDraft(undefined);
       writing(false);
@@ -153,7 +165,7 @@ export function Testability({
           {!locked && (
             <button
               className="primary"
-              disabled={!draft || oversized || busy}
+              disabled={!draft || oversized || missingNotes || busy}
               onClick={() => void commit()}
             >
               Save review
@@ -189,13 +201,33 @@ export function Testability({
               (r) =>
                 summary(
                   r.id === record.id ? value : (r.testability ?? blank),
-                  r,
+                  blockers(r).length > 0,
                 ).status === "Testable",
             ).length
           }{" "}
           of {active.length} testable
         </small>
       </div>
+      <details className="testBlock projectBlockers">
+        <summary>Project blockers · {blockedTotal} requirements</summary>
+        {blockedTotal === 0 && <p>No blocked requirements.</p>}
+        {blockedGroups.filter(({ rows }) => rows.length > 0).map(({ name, rows }) => (
+          <section key={name}>
+            <h3>{name} · {rows.length}</h3>
+            <ul>
+              {rows.map((r) => <li key={r.id}>
+                <button disabled={busy || !!draft} onClick={() => { select(r.id); setSaved(undefined); }}>
+                  {code(r.id)} · {r.title}
+                </button>
+                {r.testability?.owner && <small>Owner · {r.testability.owner}</small>}
+                {r.testability?.dueDate && <small data-alert={overdue(r.testability.dueDate)}>
+                  {overdue(r.testability.dueDate) ? "Overdue" : "Due"} · {r.testability.dueDate}
+                </small>}
+              </li>)}
+            </ul>
+          </section>
+        ))}
+      </details>
       <div className="testLayout" key={record.id}>
         <div>
           <h2>Review checklist</h2>
@@ -267,11 +299,11 @@ export function Testability({
               </div>
             ))}
           </div>
-          {blockers(record).length > 0 && (
+          {blockingQuestions.length > 0 && (
             <div className="testBlock" data-result="Blocked">
-              <b>Blocking clarifications · {blockers(record).length}</b>
-              {blockers(record).map((q) => (
-                <p key={q.id}>{q.question}</p>
+              <b>Blocking clarifications · {blockingQuestions.length}</b>
+              {blockingQuestions.map(({ q, key }) => (
+                <p key={key}>{q.question}</p>
               ))}
             </div>
           )}
@@ -285,7 +317,27 @@ export function Testability({
               onChange={(e) => change({ ...value, notes: e.target.value })}
             />
           </label>
+          {missingNotes && <small role="alert">Explain Blocked and N/A checks in Review notes.</small>}
           {oversized && <small role="alert">Notes exceed 4,096 bytes.</small>}
+          <div className="analysisAssignment">
+            <label>
+              Blocker owner
+              <input disabled={disabled} maxLength={256} value={value.owner ?? ""}
+                onChange={(e) => change({ ...value, owner: e.target.value })} />
+            </label>
+            <label>
+              Blocker due date
+              <input disabled={disabled} type="date" value={value.dueDate ?? ""}
+                onChange={(e) => change({ ...value, dueDate: e.target.value })} />
+            </label>
+          </div>
+          {blocked > 0 && !locked && (
+            <div className="reqButtons">
+              <button type="button" disabled={disabled || !!draft || missingNotes}
+                onClick={() => void clarify(record.id, original)}>Create clarification</button>
+              {!!draft && <small>Save this review before creating a clarification.</small>}
+            </div>
+          )}
           <h2>Requirement context</h2>
           <details>
             <summary>

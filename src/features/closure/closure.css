@@ -31,6 +31,24 @@
   flex: 1 1 180px;
   min-width: 0;
 }
+.closePage .decisionCheckRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 126px 146px;
+}
+.decisionCheckStatus {
+  justify-self: stretch;
+  text-align: center;
+}
+.decisionCheckAction {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.decisionCheckAction button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
 .closeRow small {
   display: block;
 }
@@ -79,6 +97,20 @@
   text-align: right;
 }
 @container (max-width:480px) {
+  .closePage .decisionCheckRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 12px;
+  }
+  .decisionCheckDetails {
+    grid-column: 1 / -1;
+  }
+  .decisionCheckStatus {
+    justify-self: start;
+    text-align: left;
+  }
+  .decisionCheckAction {
+    justify-self: end;
+  }
   .closeRatio {
     grid-template-columns: 1fr auto auto;
   }
@@ -90,4 +122,31 @@
 .closeRow + .closeRow,
 .closeRatio + .closeRatio {
   border-top: 1px solid var(--border);
+}
+.closeFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+}
+.closeFields fieldset, fieldset.closeFields {
+  min-width: 0;
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+.closeFields select, .closeForm select {
+  width: 100%;
+}
+.closeForm .closeCheckbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.closeReportPreview {
+  width: 100%;
+  height: 32rem;
+  background: white;
+  border: 1px solid var(--border);
+}
+.closeReleaseNotes {
+  white-space: pre-wrap;
 }
