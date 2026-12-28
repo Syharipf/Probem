@@ -512,6 +512,7 @@ export function Register({
           accounts={store.accounts}
           file={hosted && (page === "MCP" || page === "My Access") ? store.accounts : store.file}
           projectKey={projectId ?? project}
+          canSwitchRole={(session?.roles?.length ?? 0) > 1 && store.role !== "personal"}
           loadCoverageTrend={store.loadCoverageTrend}
           images={store.images}
           preferredRunner={preferredRunner}

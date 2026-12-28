@@ -232,7 +232,7 @@ pub async fn workspace(
             };
         }
         "mcp_setup" => return mcp_setup(data_dir(&db)?),
-        "mcp_issue" | "mcp_revoke" | "ci_issue" | "ci_revoke" => {
+        "mcp_status" | "mcp_issue" | "mcp_revoke" | "ci_issue" | "ci_revoke" => {
             mcp_setup(data_dir(&db)?)?;
             return mcp_grant(&mut db, &project, &token, &op, &data);
         }

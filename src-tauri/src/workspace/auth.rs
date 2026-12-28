@@ -353,7 +353,7 @@ pub(crate) fn access(db: &Connection, token: &str, channel: crate::rbac::Channel
     let permissions = crate::rbac::actions().iter().copied()
         .map(|action| {
             let reason = if session.as_ref().is_some_and(|session| session.selected_role.is_some())
-                && matches!(action, "mcp_issue" | "ci_issue") {
+                && action == "ci_issue" {
                 Some("Switch to Installation owner to issue an account token".into())
             } else {
                 crate::rbac::require_state(actor_role, action, channel, signed, approved).err()
@@ -525,21 +525,19 @@ pub(crate) fn switch_role(db: &Connection, project: &str, token: &str, input: &V
     if role != "owner" && !crate::rbac::ROLES.contains(&role) {
         return Err("Choose an assigned project role".into());
     }
-    authorize(db, project, token)?;
-    let session = sessions()?
-        .get(token)
+    let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate).map_err(sql)?;
+    authorize(&tx, project, token)?;
+    let mut active = sessions()?;
+    let session = active.get_mut(token)
         .filter(|session| !session.guest)
-        .cloned()
         .ok_or("Sign in to switch roles")?;
-    let owner = accounts::account_by_id(db, session.account.trim_start_matches("g:"))?
-        .is_some_and(|account| account.owner && account.version == session.version);
-    if !owner {
-        return Err("Your account has one assigned role".into());
-    }
-    sessions()?
-        .get_mut(token)
-        .ok_or("Sign in to switch roles")?
-        .selected_role = (role != "owner").then(|| role.to_owned());
+    let owner = accounts::account_by_id(&tx, session.account.trim_start_matches("g:"))?
+        .filter(|account| account.owner && account.version == session.version)
+        .ok_or("Your account has one assigned role")?;
+    set_mcp_role(&tx, &owner, session.web, role)?;
+    tx.commit().map_err(sql)?;
+    session.selected_role = (role != "owner").then(|| role.to_owned());
+    drop(active);
     resume(db, project, token)
 }
 
@@ -577,6 +575,34 @@ fn grant_fingerprint(db: &Connection, secret: &str) -> Result<String> {
         .filter(|p| !p.is_empty())
         .ok_or("MCP requires a local database")?;
     Ok(digest(&format!("probem-mcp-v3\0{path}\0{secret}")))
+}
+
+// An owner's app session spans projects, but each MCP grant follows explicit
+// role selections in its own project and transport. Keep the selection in the
+// installation database so a project restore cannot undo a restriction.
+fn mcp_role_key(db: &Connection, account: &Account, http: bool) -> Result<String> {
+    Ok(format!("mcp_role:{}:{}:{}:{}", project_identity(db)?, account.id, account.version, http))
+}
+
+fn owner_mcp_role(db: &Connection, account: &Account, http: bool) -> Result<String> {
+    let role = db.query_row(
+        "SELECT value FROM acct.meta WHERE key=?",
+        [mcp_role_key(db, account, http)?],
+        |row| row.get::<_, String>(0),
+    ).optional().map_err(sql)?.unwrap_or_else(|| crate::rbac::OWNER.to_owned());
+    if role != crate::rbac::OWNER && !crate::rbac::valid_role(&role) {
+        return Err("Invalid MCP role".into());
+    }
+    Ok(role)
+}
+
+fn set_mcp_role(db: &Connection, account: &Account, http: bool, role: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO acct.meta(key,value) VALUES(?,?)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![mcp_role_key(db, account, http)?, role],
+    ).map_err(sql)?;
+    Ok(())
 }
 
 const MAX_TOKEN_MINUTES: i64 = 365 * 24 * 60;
@@ -625,7 +651,7 @@ pub(super) fn grant(
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(sql)?;
     let role = authorize(&tx, project, token)?;
-    if matches!(op, "mcp_issue" | "ci_issue")
+    if op == "ci_issue"
         && sessions()?.get(token).is_some_and(|session| session.selected_role.is_some()) {
         return Err("Switch to Installation owner to issue an account token".into());
     }
@@ -633,7 +659,17 @@ pub(super) fn grant(
     if ci && (http || !crate::rbac::is_tester(&role)) {
         return Err("Only a desktop Tester or QA Lead can manage CI tokens".into());
     }
-    ensure_grants(&tx)?;
+    if op == "mcp_status" {
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='mcp_grants')",
+            [], |r| r.get::<_, bool>(0),
+        ).map_err(sql)? {
+            return Ok(Value::Null);
+        }
+    } else {
+        ensure_grants(&tx)?;
+    }
+    let mut effective_role = role.clone();
     let mut member_expiry = i64::MAX;
     let (account, credential, revoke) = if !http && role == "personal" && token.is_empty() {
         ("personal".to_owned(), String::new(), "personal".to_owned())
@@ -660,12 +696,25 @@ pub(super) fn grant(
             if let Some(until) = accounts::membership(&tx, &account, &identity)?.and_then(|membership| membership.until) {
                 member_expiry = until;
             }
+            if account.owner && op == "mcp_issue" {
+                set_mcp_role(&tx, &account, http, &role)?;
+            } else if account.owner && op == "mcp_status" {
+                effective_role = owner_mcp_role(&tx, &account, http)?;
+            }
             let key = format!("{}g:{}:{}", if http { "http:" } else { "" }, account.id, account.version);
             (key.clone(), digest(&format!("{}:{}", account.id, account.version)), key)
         }
     };
     let (account, revoke) = if ci { (format!("ci:{account}"), format!("ci:{revoke}")) } else { (account, revoke) };
     let result = match op {
+        "mcp_status" => {
+            return tx.query_row(
+                "SELECT writable,expires FROM mcp_grants WHERE account=? AND credential=?
+                 AND expires>unixepoch() AND expires<=unixepoch()+?",
+                params![account, credential, MAX_TOKEN_SECONDS],
+                |r| Ok(json!({"role":effective_role,"write":r.get::<_,bool>(0)?,"expiresAt":r.get::<_,i64>(1)?})),
+            ).optional().map_err(sql).map(|row| row.unwrap_or(Value::Null));
+        }
         "mcp_issue" | "ci_issue" => {
             let write = if ci { true } else { input["write"].as_bool().ok_or("Choose an MCP access level")? };
             if write
@@ -744,13 +793,20 @@ pub(super) fn grant(
 /// invalidate access before any side effect.
 pub(crate) fn mcp_access(db: &Connection, token: Option<&str>, write: bool) -> Result<String> {
     if token.is_some_and(|value| value.starts_with("ci:")) { return Err("Use an MCP token".into()); }
-    scoped_access(db, token, write)
+    scoped_access(db, token, write, false)
 }
 pub(crate) fn ci_access(db: &Connection, token: &str) -> Result<String> {
     if !token.starts_with("ci:") { return Err("Use a CI import token".into()); }
-    scoped_access(db, Some(token), true)
+    scoped_access(db, Some(token), true, false)
 }
-fn scoped_access(db: &Connection, token: Option<&str>, write: bool) -> Result<String> {
+// A write-capable transport can keep reading after a role downgrade. Actual
+// mutations still call mcp_access inside the workspace write transaction.
+pub(crate) fn mcp_session_access(db: &Connection, token: Option<&str>, writable: bool) -> Result<String> {
+    if token.is_some_and(|value| value.starts_with("ci:")) { return Err("Use an MCP token".into()); }
+    scoped_access(db, token, writable, true)
+}
+
+fn scoped_access(db: &Connection, token: Option<&str>, write: bool, session: bool) -> Result<String> {
     let token = token
         .filter(|v| !v.trim().is_empty())
         .ok_or("Set PROBEM_MCP_TOKEN for this project")?;
@@ -810,7 +866,8 @@ fn scoped_access(db: &Connection, token: Option<&str>, write: bool) -> Result<St
         let project = project_identity(db)?;
         let membership = accounts::membership(db, &user, &project)?.ok_or(denied)?;
         if user.owner {
-            (project, crate::rbac::OWNER.to_owned())
+            let role = if ci { crate::rbac::OWNER.to_owned() } else { owner_mcp_role(db, &user, http)? };
+            (project, role)
         } else {
             // Temporary lead delegation does grant the delegated role.
             (project, membership.role)
@@ -819,7 +876,7 @@ fn scoped_access(db: &Connection, token: Option<&str>, write: bool) -> Result<St
     let _ = project;
     match role.as_str() {
         "owner" | "personal" | "lead" | "tester" | "developer" => Ok(role),
-        "viewer" | "pm" if !write => Ok(role),
+        "viewer" | "pm" if !write || session => Ok(role),
         _ => Err(denied.into()),
     }
 }
@@ -1055,8 +1112,60 @@ fn installation_owner_can_switch_roles_without_changing_membership() {
     let role = authorize(&second, "P2", token).unwrap();
     assert_eq!(role, "viewer");
     assert!(crate::rbac::require(&role, "sign", crate::rbac::Channel::Desktop).is_err());
-    assert!(mcp_grant(&mut first, "P1", token, "mcp_issue", &json!({"write":false})).is_err());
+    let reader = mcp_grant(&mut first, "P1", token, "mcp_issue", &json!({"write":false})).unwrap();
+    let key = reader["token"].as_str();
+    assert_eq!(mcp_access(&first, key, false).unwrap(), "viewer");
+    assert!(mcp_grant(&mut first, "P1", token, "mcp_issue", &json!({"write":true})).is_err());
+    assert!(mcp_grant(&mut first, "P1", token, "ci_issue", &json!({})).is_err());
     assert_eq!(recovery_role(&second, "P2", token).unwrap(), "viewer");
     assert_eq!(switch_role(&second, "P2", token, &json!({"role":"owner"})).unwrap()["role"], "owner");
     assert_eq!(authorize(&first, "P1", token).unwrap(), "owner");
+    assert_eq!(mcp_access(&first, key, false).unwrap(), "viewer");
+    switch_role(&first, "P1", token, &json!({"role":"owner"})).unwrap();
+    assert_eq!(mcp_access(&first, key, false).unwrap(), "owner");
+    assert!(mcp_session_access(&first, key, true).is_err());
+    assert!(mcp_access(&first, key, true).is_err());
+}
+
+#[test]
+fn owner_mcp_grants_follow_only_explicit_project_and_channel_switches() {
+    let root = tempfile::tempdir().unwrap();
+    crate::projects::seed_test_projects(root.path());
+    let mut db = super::open(root.path(), "P1").unwrap();
+    accounts::enroll_owner(&mut db, "fixture-owner", "test-password").unwrap();
+    let credentials = json!({"username":"fixture-owner","password":"test-password"});
+    let desktop = login(&mut db, "P1", &credentials, false).unwrap();
+    let token = desktop["token"].as_str().unwrap();
+    let host = "host:fixture:P1";
+    let web = login(&mut db, host, &credentials, false).unwrap();
+    let browser = web["token"].as_str().unwrap();
+    let status = |db: &mut Connection, token| mcp_grant(db, "P1", token, "mcp_status", &json!({})).unwrap();
+    assert!(status(&mut db, token).is_null());
+    let input = json!({"write":true});
+    let remote = grant(&mut db, host, browser, "mcp_issue", &input, true).unwrap();
+    let http = format!("http:{}", remote["token"].as_str().unwrap());
+    switch_role(&db, "P1", token, &json!({"role":"developer"})).unwrap();
+    let issued = mcp_grant(&mut db, "P1", token, "mcp_issue", &input).unwrap();
+    let key = issued["token"].as_str();
+    assert_eq!(mcp_access(&db, key, true).unwrap(), "developer");
+    switch_role(&db, "P1", token, &json!({"role":"viewer"})).unwrap();
+    assert_eq!(mcp_session_access(&db, key, true).unwrap(), "viewer");
+    assert!(mcp_access(&db, key, true).is_err());
+    assert_eq!(mcp_access(&db, Some(&http), true).unwrap(), "owner");
+    switch_role(&db, host, browser, &json!({"role":"pm"})).unwrap();
+    assert_eq!(mcp_session_access(&db, Some(&http), true).unwrap(), "pm");
+    assert!(mcp_access(&db, Some(&http), true).is_err());
+    logout(token).unwrap();
+    drop(db);
+    let mut db = super::open(root.path(), "P1").unwrap();
+    let fresh = login(&mut db, "P1", &credentials, false).unwrap();
+    let token = fresh["token"].as_str().unwrap();
+    assert_eq!(status(&mut db, token), json!({"role":"viewer","write":true,"expiresAt":issued["expiresAt"]}));
+    assert!(mcp_access(&db, key, true).is_err());
+    switch_role(&db, "P1", token, &json!({"role":"owner"})).unwrap();
+    assert_eq!(mcp_access(&db, key, true).unwrap(), "owner");
+    mcp_grant(&mut db, "P1", token, "mcp_revoke", &json!({})).unwrap();
+    assert!(status(&mut db, token).is_null());
+    assert!(mcp_session_access(&db, key, true).is_err());
+    assert_eq!(mcp_session_access(&db, Some(&http), true).unwrap(), "pm");
 }

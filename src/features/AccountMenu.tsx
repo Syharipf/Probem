@@ -159,7 +159,7 @@ export function AccountMenu({
     <div className="accountRolePicker">
       <label htmlFor={id + "-role"}>Active role</label>
       <small id={id + "-role-help"} className="accountRoleHint">
-        Choose the role used for this project.
+        Switching also updates your MCP token’s role for this project on {hosted ? "web" : "desktop"}. The token stays the same.
       </small>
       <div className="accountRoleControl">
         <span className="accountRoleIcon" aria-hidden="true">

@@ -27,13 +27,21 @@ Semua koneksi, termasuk Personal dan akses baca, wajib memakai token. Setelah me
 
 Untuk proyek tim, masuk dengan akun lokal pemilik token. Di **Project Settings → MCP**, pilih cakupan lalu klik **Issue read-only token** atau **Issue write token**. Gunakan **Copy token** dan simpan sebagai `PROBEM_MCP_TOKEN` di lingkungan proses server MCP untuk proyek ini saja. Gunakan pengelola rahasia klien dan hindari variabel global lintas proyek. Pilihan **Token lifetime** sama seperti di web. Waktu kedaluwarsa ditampilkan dalam zona waktu perangkat. Mengubah isian tidak memperpanjang token yang sudah terbit. Penerbitan ulang menggantikan token sebelumnya. **Revoke my token**, penghapusan akun, dan penggantian kata sandi membatalkan token yang terkait. Jangan tempel token ke chat, argumen CLI, atau repositori.
 
-Untuk proyek tim, konfigurasi desktop menambahkan `--team`. Tambahkan `--write` hanya bila token mengizinkan penulisan. Role ditentukan dari akun yang menerbitkan token.
+Untuk proyek tim, konfigurasi desktop menambahkan `--team`. Tambahkan `--write` hanya bila token mengizinkan penulisan. Setiap panggilan alat mengikuti izin peran token dan cakupan yang diberikan saat token diterbitkan.
+
+## Berganti peran sebagai Installation owner
+
+Saat Anda mengganti **Active role**, token MCP yang sudah ada tetap sama dan masa berlakunya tetap. Perubahan hanya berlaku untuk akun dan proyek itu pada kanal yang sedang digunakan. Token desktop (stdio) dan web (Streamable HTTP) terpisah, begitu pula token proyek lain. Peran MCP terakhir tetap berlaku setelah keluar, masuk kembali, atau memulai ulang aplikasi.
+
+Di **Project Settings → MCP**, periksa **MCP role** untuk melihat peran token yang berlaku. Jika peran sesi berbeda, pilih **Apply current role to MCP** untuk menerapkan peran sesi tanpa mengganti token. Tindakan ini dapat mengaktifkan kembali akses tulis. Misalnya, saat Anda beralih ke Viewer, token tulis hanya dapat membaca. Saat Anda beralih lagi ke Tester, token yang sama dapat kembali menulis sesuai izin Tester. Token baca tetap hanya dapat membaca dalam semua peran. Untuk mengubah cakupan atau masa berlaku, terbitkan token pengganti.
+
+Token impor CI terpisah. Untuk menerbitkannya sebagai Installation owner, gunakan peran Installation owner di desktop.
 
 ## Hak akses MCP web dan desktop
 
 | Akun | Akses tulis MCP |
 |---|---|
-| QA Lead | Semua alat MCP, termasuk seluruh akses Tester dan Developer |
+| Installation owner, QA Lead | Semua alat MCP, termasuk seluruh akses Tester dan Developer |
 | Viewer | Hanya baca |
 | Product Manager | Hanya baca. Dapat menerbitkan token baca untuk dirinya sendiri; akses tulis tidak tersedia |
 | Developer | Hanya `probem_transition_defect` dengan `id` dan `version`. Satu langkah per permintaan dari Open atau Reopened ke Triaged, Fixing, lalu Ready for Retest |

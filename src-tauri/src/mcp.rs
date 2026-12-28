@@ -94,9 +94,12 @@ pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let folder = PathBuf::from(target);
     let root = crate::accounts::installation_root()?;
     let mut workspace = Workspace::connect(&root, &folder, writable, Some(token))?;
-    let available = tools::list(&workspace.role, writable);
     let mut session = Session::default();
     serve(io::stdin().lock(), io::stdout().lock(), |request| {
+        let available = match workspace.available() {
+            Ok(tools) => tools,
+            Err(reason) => return request.get("id").map(|id| error(id, -32000, &reason)),
+        };
         session.reply(request, &available, |name, args| workspace.call(name, args))
     })
     .map_err(|error| error.to_string())
@@ -111,7 +114,7 @@ pub(crate) fn http_reply(
 ) -> Result<Option<Value>, String> {
     let writable = token.starts_with("w_");
     let mut workspace = Workspace::connect(root, folder, writable, Some(format!("http:{token}")))?;
-    let available = tools::list(&workspace.role, writable);
+    let available = workspace.available()?;
     // Stateless HTTP authenticates each request independently of the handshake.
     let mut session = if message["method"] == "initialize" {
         Session::New

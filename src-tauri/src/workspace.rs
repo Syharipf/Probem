@@ -11,7 +11,7 @@ use crate::{domain::*, plugins};
 pub(crate) use auth::{
     switch_role, clear_saved_login, forget_login, remember_login, restore_login,
     access, accounts, audit_action, audit_denial, audit_entries, authorize, change_password, guest_admin, login, logout, recovery_role, require_member_admin, resume,
-    ci_access, identity_command, mcp_access, mcp_grant,
+    ci_access, identity_command, mcp_access, mcp_session_access, mcp_grant,
 };
 use crate::rbac::{self, Channel};
 use rusqlite::{params, Connection, OptionalExtension};

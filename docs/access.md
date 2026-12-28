@@ -2,7 +2,7 @@
 
 Masuk sekali ke Probem desktop atau ke satu server Host, lalu buka proyek yang diberikan ke akun Anda. Sesi desktop dan web berlaku hingga delapan jam. Tautan undangan sekali pakai dan akses tamu berlaku pada proyek asal.
 
-Buka **Project Settings → My Access** untuk melihat peran, kanal, akhir delegasi, serta izin yang diberikan atau ditolak. Backend juga memeriksa status workflow dan versi data ketika menjalankan aksi. Saat peran atau keanggotaan berubah, anggota harus masuk kembali dan menerbitkan ulang token yang diperlukan.
+Buka **Project Settings → My Access** untuk melihat peran, kanal, akhir delegasi, serta izin yang diberikan atau ditolak. Backend juga memeriksa status workflow dan versi data ketika menjalankan aksi. Saat administrator mengubah peran atau keanggotaan, anggota harus masuk kembali dan menerbitkan ulang token yang diperlukan. Jika Installation owner mengganti **Active role**, [token MCP tetap sama](mcp.md#berganti-peran-sebagai-installation-owner) dan izin mengikuti peran yang dipilih pada proyek dan kanal itu.
 
 ## Penugasan defect
 

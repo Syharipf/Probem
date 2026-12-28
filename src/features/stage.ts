@@ -9,6 +9,7 @@ export type RunnerStatus = {
 };
 export type StageProps = {
   projectKey?: string;
+  canSwitchRole?: boolean;
   file?: import("./requirements/model").Store["file"];
   loadCoverageTrend?: () => Promise<import("./requirements/trace").TraceSnapshot[]>;
   images?: () => Promise<RunnerImage[]>;

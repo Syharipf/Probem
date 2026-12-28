@@ -28,3 +28,28 @@ test("custom durations accept whole units from one minute through 365 days", () 
   }
   expect(tokenMinutes("Custom", "1", "Years")).toBeUndefined();
 });
+
+function tokenPanel(ownerRole: string, role: string, write: boolean, ci = false) {
+  return renderToStaticMarkup(<ProjectToken ownerRole={ownerRole} ci={ci} write={ci}
+    current={ci ? undefined : { role, write, expiresAt: 2000000000 }}
+    pending={false} setPending={() => {}} file={async () => { throw new Error("Unexpected request"); }} />);
+}
+
+test("MCP shows the retained role separately from the new owner session", () => {
+  const html = tokenPanel("owner", "viewer", true);
+  expect(html).toContain("MCP role · Viewer · Read only (write token)");
+  expect(html).toContain("Apply current role to MCP");
+  expect(html).toContain("allows this token to write");
+  expect(html).toContain("Replace read-only token");
+  expect(html).not.toContain("Reveal token");
+  expect(tokenPanel("developer", "developer", true)).not.toContain("Apply current role");
+});
+
+test("an owner role never upgrades read-only MCP tokens or enables CI issuance in a selected role", () => {
+  const html = tokenPanel("owner", "tester", false);
+  expect(html).toContain("MCP role · Tester · Read-only token");
+  expect(html).not.toContain("allows this token to write");
+  const ci = tokenPanel("tester", "tester", true, true);
+  expect(ci).toMatch(/<button[^>]+disabled[^>]*>Issue write token/);
+  expect(ci).not.toContain("MCP role");
+});

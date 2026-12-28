@@ -2,7 +2,7 @@
 use crate::{
     domain::{field, Result},
     portable,
-    workspace::{live, mcp_access, perform_mcp},
+    workspace::{live, mcp_session_access, perform_mcp},
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -14,7 +14,7 @@ pub struct Workspace {
     writable: bool,
     ci: bool,
     token: Option<String>,
-    pub(super) role: String,
+    role: String,
 }
 
 pub(super) const PLANNING: &[&str] = &[
@@ -240,7 +240,7 @@ impl Workspace {
         let role = if ci {
             crate::workspace::ci_access(&db, token.as_deref().ok_or("Missing import token")?)?
         } else {
-            mcp_access(&db, token.as_deref(), writable)?
+            mcp_session_access(&db, token.as_deref(), writable)?
         };
         let mut workspace = Self {
             role,
@@ -263,12 +263,18 @@ impl Workspace {
         let current = if self.ci {
             crate::workspace::ci_access(&tx, self.token.as_deref().ok_or("Missing import token")?)?
         } else {
-            mcp_access(&tx, self.token.as_deref(), self.writable)?
+            mcp_session_access(&tx, self.token.as_deref(), self.writable)?
         };
-        if current != self.role {
+        if self.ci && current != self.role {
             return Err("Access changed. Reconnect.".into());
         }
+        self.role = current;
         live(&tx)
+    }
+
+    pub(super) fn available(&self) -> Result<Vec<Value>> {
+        let role = mcp_session_access(&self.db, self.token.as_deref(), self.writable)?;
+        Ok(super::tools::list(&role, self.writable))
     }
 
     pub(super) fn import_report(&mut self, format: &str, receipt: &str, build: &str, raw: &str) -> Result<Value> {
@@ -470,7 +476,7 @@ mod tests {
         )
         .unwrap();
         let clone = Connection::open(copy.path().join("clone.sqlite")).unwrap();
-        assert!(mcp_access(&clone, reader.token.as_deref(), false).is_err());
+        assert!(crate::workspace::mcp_access(&clone, reader.token.as_deref(), false).is_err());
         assert!(reader.call("probem_overview", &json!({})).is_ok());
         let mut writer = Workspace::open(dir.path(), true).unwrap();
         assert!(reader.call("probem_overview", &json!({})).is_err());
@@ -671,6 +677,65 @@ mod tests {
         assert_eq!(req["feature"], "OTP");
         assert_eq!(req["tags"], json!(["QA"]));
         assert_eq!(req["version"], updated["version"]);
+    }
+
+    #[test]
+    fn open_connection_tracks_role_without_changing_write_ceiling() {
+        use crate::workspace::{login, mcp_grant, switch_role};
+        let folder = project();
+        let root = folder.path();
+        let mut db = Connection::open(root.join(".probem/workspace.sqlite")).unwrap();
+        crate::accounts::attach(&db, root).unwrap();
+        crate::accounts::enroll_owner(&mut db, "local-owner", "test-password").unwrap();
+        let login = login(&mut db, "P1",
+            &json!({"username":"local-owner","password":"test-password"}), false).unwrap();
+        let session = login["token"].as_str().unwrap();
+        let grant = mcp_grant(&mut db, "P1", session, "mcp_issue", &json!({"write":true})).unwrap();
+        let key = grant["token"].as_str().unwrap();
+        let mut writer = Workspace::connect(root, root, true, Some(key.into())).unwrap();
+        let reader = Workspace::connect(root, root, false, Some(key.into())).unwrap();
+        assert_eq!(writer.available().unwrap(), super::super::tools::list("lead", true));
+        for role in ["viewer", "pm", "developer", "tester", "owner"] {
+            switch_role(&db, "P1", session, &json!({"role":role})).unwrap();
+            assert_eq!(writer.available().unwrap(), super::super::tools::list(role, true));
+            assert_eq!(reader.available().unwrap(), super::super::tools::list(role, false));
+            let schema = writer.call("probem_get_schema", &json!({})).unwrap();
+            assert_eq!(schema["role"], role);
+            if matches!(role, "viewer" | "pm") {
+                assert_eq!(schema["writable"], false);
+                assert!(writer.call("probem_add_requirement",
+                    &json!({"version":0,"title":"Denied"})).is_err());
+                assert_eq!(writer.call("probem_overview", &json!({})).unwrap()["version"], 0);
+            }
+        }
+        writer.call("probem_add_requirement", &json!({"version":0,"title":"Allowed"})).unwrap();
+    }
+
+    #[test]
+    fn http_token_tracks_host_role_for_lists_and_direct_calls() {
+        use crate::workspace::host::dispatch;
+        let folder = project();
+        let root = folder.path();
+        let mut db = Connection::open(root.join(".probem/workspace.sqlite")).unwrap();
+        crate::accounts::attach(&db, root).unwrap();
+        crate::accounts::enroll_owner(&mut db, "host-owner", "test-password").unwrap();
+        let credentials = json!({"username":"host-owner","password":"test-password"});
+        let login = dispatch(root, root, "login", "", &credentials).unwrap();
+        let session = login["token"].as_str().unwrap();
+        let grant = dispatch(root, root, "mcp_issue", session, &json!({"write":true})).unwrap();
+        let key = grant["token"].as_str().unwrap();
+        let request = |method, params: Value| super::super::http_reply(root, root, key,
+            json!({"jsonrpc":"2.0","id":1,"method":method,"params":params})).unwrap().unwrap();
+        for role in ["viewer", "pm", "owner"] {
+            dispatch(root, root, "switch_role", session, &json!({"role":role})).unwrap();
+            let tools = request("tools/list", json!({}));
+            assert_eq!(tools["result"]["tools"], json!(super::super::tools::list(role, true)));
+            let read = request("tools/call", json!({"name":"probem_overview"}));
+            assert_eq!(read["result"]["isError"], false);
+            let write = request("tools/call", json!({"name":"probem_add_requirement",
+                "arguments":{"version":0,"title":"Host requirement"}}));
+            assert_eq!(write["result"]["isError"], role != "owner");
+        }
     }
 
     #[test]

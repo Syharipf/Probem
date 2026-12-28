@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { hosted, mcpEndpoint } from "../hosted";
 import { Copy, Check, RefreshCw } from "lucide-react";
 import type { StageProps } from "./stage";
+import { labels } from "./TeamAccess";
 import { Picker } from "./requirements/Picker";
 import "./mcpSetup.css";
 
@@ -72,11 +73,15 @@ export function CopyConfiguration({
   );
 }
 
-type Access = { file: NonNullable<StageProps["file"]>; role: string };
+type Access = { file: NonNullable<StageProps["file"]>; role: string; canSwitchRole?: boolean };
+const allowsWrites = (role: string) => ["personal", "owner", "lead", "tester", "developer"].includes(role);
+type TokenStatus = { role: string; write: boolean; expiresAt: number };
 
 export function ProjectToken({
   cloud = false,
   ci = false,
+  ownerRole,
+  current,
   file,
   write,
   pending,
@@ -84,13 +89,17 @@ export function ProjectToken({
 }: Pick<Access, "file"> & {
   cloud?: boolean;
   ci?: boolean;
+  ownerRole?: string;
+  current?: TokenStatus | null;
   write: boolean;
   pending: boolean;
   setPending: (value: boolean) => void;
 }) {
   const [token, setToken] = useState("");
   const [issuedWrite, setIssuedWrite] = useState(false);
-  const [expiresAt, setExpiresAt] = useState<number>();
+  const [active, setActive] = useState(current);
+  const [expiresAt, setExpiresAt] = useState(current?.expiresAt);
+  const ciRestricted = ci && !!ownerRole && ownerRole !== "owner";
   const [duration, setDuration] = useState("1 day");
   const [amount, setAmount] = useState("1");
   const [unit, setUnit] = useState("Days");
@@ -101,6 +110,22 @@ export function ProjectToken({
   const [message, notify] = useState("");
   const [error, fail] = useState("");
   const [show, reveal] = useState(false);
+  async function applyRole() {
+    if (!ownerRole || !active || ci) return;
+    setPending(true);
+    fail("");
+    notify("");
+    try {
+      await file("switch_role", { role: ownerRole });
+      const status = await file<TokenStatus>("mcp_status");
+      setActive(status);
+      setExpiresAt(status?.expiresAt);
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
   async function change(issue: boolean) {
     setPending(true);
     notify("");
@@ -116,11 +141,13 @@ export function ProjectToken({
         if (!grant?.token) throw new Error("Could not issue a token.");
         setIssuedWrite(write);
         setIssuedMinutes(durationMinutes);
+        if (ownerRole && !ci) setActive({ role: ownerRole, write, expiresAt: grant.expiresAt });
         setToken(grant.token);
         setExpiresAt(grant.expiresAt);
         notify("Token issued.");
       } else {
         await file(ci ? "ci_revoke" : "mcp_revoke");
+        setActive(null);
         setToken("");
         setExpiresAt(undefined);
         notify("Project token revoked.");
@@ -143,10 +170,37 @@ export function ProjectToken({
   return (
     <section>
       <h2>{ci ? "CI import token" : cloud ? "Project token" : "1 · Create a project token"}</h2>
+      {ownerRole && !ci && (
+        <>
+          <p role="status">
+            {active ? (
+              <>MCP role · {labels[active.role]} · {active.write
+                ? allowsWrites(active.role) ? "Writes limited to this role" : "Read only (write token)"
+                : "Read-only token"}</>
+            ) : "No active MCP token."}
+          </p>
+          {active && active.role !== ownerRole && (
+            <>
+              <p>
+                Your session uses {labels[ownerRole]}. Applying it {active.write && allowsWrites(ownerRole)
+                  ? "allows this token to write within that role’s permissions."
+                  : "limits this token to reading."}
+              </p>
+              <button type="button" disabled={pending} onClick={applyRole}>
+                Apply current role to MCP
+              </button>
+            </>
+          )}
+          <p>
+            Switching roles keeps the same token for this project on {hosted ? "web" : "desktop"}.
+            The last role stays in effect after sign-out or restart. Read-only tokens always stay read-only.
+          </p>
+        </>
+      )}
+      {ciRestricted && <p>Switch to Installation owner to issue a CI token.</p>}
       <p>
         One {hosted && "web "}token per account in this project. Issuing a token
-        replaces the previous one. Access and lifetime changes apply only when
-        you issue a new token.
+        replaces the previous one. Token scope and lifetime settings apply to new tokens only.
       </p>
       <p>
         {ci ? (
@@ -209,10 +263,10 @@ export function ProjectToken({
       <div className="mcpTokenActions">
         <button
           className="primary"
-          disabled={pending || !durationMinutes}
+          disabled={pending || ciRestricted || !durationMinutes}
           onClick={() => change(true)}
         >
-          {token ? "Replace" : "Issue"} {write ? "write" : "read-only"} token
+          {token || active ? "Replace" : "Issue"} {write ? "write" : "read-only"} token
         </button>
         <button disabled={pending} onClick={() => change(false)}>
           Revoke my token
@@ -273,7 +327,7 @@ function ConnectionPrompt({ remote }: { remote: boolean }) {
   );
 }
 
-function Configuration({ role, file, ...setup }: Setup & Access) {
+function Configuration({ role, file, canSwitchRole, current, ...setup }: Setup & Access & { current?: TokenStatus | null }) {
   const remote = "url" in setup;
   const project = remote ? setup.url : setup.project;
   const team = role !== "personal";
@@ -317,16 +371,12 @@ function Configuration({ role, file, ...setup }: Setup & Access) {
         <strong>{project}</strong>
         <span>{remote ? "Streamable HTTP" : "Local · stdio"}</span>
         <span>
-          {role === "lead" ? "QA Lead" : role[0].toUpperCase() + role.slice(1)}
+          {labels[role] ?? "Personal"}
         </span>
       </div>
       <section>
-        <h2>Project access</h2>
-        {(!team ||
-          role === "owner" ||
-          role === "lead" ||
-          role === "developer" ||
-          role === "tester") && (
+        <h2>{canSwitchRole ? "Access for a new token" : "Project access"}</h2>
+        {allowsWrites(role) && (
           <label className="mcpWrite">
             <input
               type="checkbox"
@@ -357,12 +407,14 @@ function Configuration({ role, file, ...setup }: Setup & Access) {
       </section>
       <ProjectToken
         file={file}
+        ownerRole={canSwitchRole ? role : undefined}
+        current={current}
         write={write}
         pending={pending}
         setPending={setPending}
       />
       {!remote && ["personal", "owner", "lead", "tester"].includes(role) && (
-        <ProjectToken ci file={file} write pending={pending} setPending={setPending} />
+        <ProjectToken ci ownerRole={canSwitchRole ? role : undefined} file={file} write pending={pending} setPending={setPending} />
       )}
       <CopyConfiguration value={config} guided />
       <ConnectionPrompt remote={remote} />
@@ -373,27 +425,27 @@ function Configuration({ role, file, ...setup }: Setup & Access) {
 export function McpSetup({
   file,
   role,
+  canSwitchRole,
   visible = true,
   act,
   busy,
   guarded,
 }: StageProps) {
-  const [setup, setSetup] = useState<Setup>();
+  const [setup, setSetup] = useState<Setup & { current?: TokenStatus | null }>();
   const [error, fail] = useState("");
   const [refreshed, setRefreshed] = useState(false);
   useEffect(() => {
     if (!file || !visible) return;
-    if (hosted) {
-      setSetup({ url: mcpEndpoint() });
-      return;
-    }
     let active = true;
     setSetup(undefined);
     fail("");
-    file<Setup>("mcp_setup")
-      .then((result) => {
+    Promise.all([
+      hosted ? { url: mcpEndpoint() } : file<Setup>("mcp_setup"),
+      canSwitchRole ? file<TokenStatus>("mcp_status") : undefined,
+    ])
+      .then(([result, current]) => {
         if (!active) return;
-        if (result) setSetup(result);
+        if (result) setSetup({ ...result, current });
         else fail("Cannot load MCP setup.");
       })
       .catch((e) => {
@@ -402,7 +454,7 @@ export function McpSetup({
     return () => {
       active = false;
     };
-  }, [file, role, visible]);
+  }, [file, role, visible, canSwitchRole]);
   return (
     <section className="execPage mcpSetup">
       <div className="reqHeader">
@@ -432,6 +484,7 @@ export function McpSetup({
           {...setup}
           file={file}
           role={role}
+          canSwitchRole={canSwitchRole}
         />
       ) : (
         <p role="status">Loading project settings…</p>

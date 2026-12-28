@@ -157,7 +157,7 @@ pub fn dispatch(root: &Path, folder: &Path, op: &str, token: &str, data: &Value)
             let value = auth::access(&tx, token, crate::rbac::Channel::Host)?;
             Ok(value)
         }
-        "mcp_issue" | "mcp_revoke" => auth::grant(&mut db, &session, token, op, data, true),
+        "mcp_status" | "mcp_issue" | "mcp_revoke" => auth::grant(&mut db, &session, token, op, data, true),
         "accounts" | "add_account" | "remove_account" | "add_member" | "set_role"
         | "delegate_lead" | "clear_delegation" => {
             require_member_admin(&db, &session, token)?;

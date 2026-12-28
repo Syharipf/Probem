@@ -33,7 +33,7 @@ pub(super) fn describe(args: &Value, role: &str, writable: bool) -> Result<Value
             inputs[tool["name"].as_str().unwrap()] = tool["inputSchema"].clone();
         }
     }
-    let mut out = json!({"writable":writable,"sections":{}});
+    let mut out = json!({"writable":writable && inputs != json!({}),"sections":{}});
     for name in selected {
         let mut item = if let Some(plan) = planning::schema().get(name) {
             let mut item = plan.clone();
