@@ -68,6 +68,8 @@ Semua peran dapat membaca data proyek. Pembatasan berlaku di aplikasi. Akses lan
 
 Di **Execution**, pilih hasil pengujian untuk membandingkan hasil aktual dengan ekspektasi. Tambahkan screenshot atau log melalui **Attach file**. Di **Defects**, pilih **Log defect** untuk menghubungkan kegagalan terbaru dengan langkah reproduksi, pemilik, dan tingkat keparahan.
 
+Gunakan **Preview** pada menu **Defects** untuk memeriksa detail, riwayat status, hasil awal, retest dan lampiran. Di menu **Evidence**, **Preview** menampilkan metadata attempt, hasil tiap langkah, bukti, koreksi dan lampiran tanpa mengubah filter atau urutan daftar.
+
 Lampiran tersimpan lokal dengan batas 10 MiB per berkas dan 50 berkas per catatan. Lampiran lokal tidak diunggah otomatis. Gunakan data uji dan hapus informasi sensitif sebelum merekam bukti.
 
 Di desktop, proyek folder memakai `.probem/workspace.sqlite`. Proyek tanpa folder tetap memakai `com.axiom.qa/<project>/workspace.sqlite` di direktori data aplikasi. Simpan salinan backup di perangkat terpisah. Draf yang belum disimpan hilang saat keluar. Draf, bukti teks dan ekspor tidak dienkripsi oleh aplikasi. Hindari memasukkan rahasia.

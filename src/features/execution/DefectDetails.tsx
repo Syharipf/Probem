@@ -8,9 +8,17 @@ import { defectId, draftDescription, type Defect } from "./defectModel";
 import { validText } from "./validation";
 import "./defects.css";
 
+export type Member = { id: string; username: string; role: string };
+
+export function assigneeName(members: Member[], id?: string) {
+  if (!id) return "Unassigned";
+  return members.find(member => member.id === id)?.username ?? "Unavailable account";
+}
+
 export function defectFields(defect?: Defect) {
   return {
     severity: defect?.severity ?? "",
+    assigneeId: defect?.assigneeId ?? "",
     owner: defect?.owner ?? "",
     priority: defect?.priority ?? "",
     caseIds: defect?.caseIds ?? [],
@@ -29,6 +37,7 @@ export function validDefectFields(value: DefectFields) {
 export function defectPayload(value: DefectFields) {
   return {
     ...value,
+    assigneeId: value.assigneeId || null,
     owner: value.owner.trim() || null,
     severity: value.severity || null,
     priority: value.priority || null,
@@ -36,7 +45,8 @@ export function defectPayload(value: DefectFields) {
   };
 }
 
-export function DefectControls({ value, change, cases, primary, disabled }: {
+export function DefectControls({ members = [], value, change, cases, primary, disabled }: {
+  members?: Member[];
   value: DefectFields;
   change: (value: DefectFields) => void;
   cases: Case[];
@@ -54,6 +64,11 @@ export function DefectControls({ value, change, cases, primary, disabled }: {
       <div>Severity<Picker label="Severity" options={[...priorities]} value={value.severity} onChange={severity => change({ ...value, severity })} clear disabled={disabled} /></div>
       <div>Priority<Picker label="Priority" options={[...priorities]} value={value.priority} onChange={priority => change({ ...value, priority })} clear disabled={disabled} /></div>
     </div>
+    {!!members.length && <div>Assign to
+      <Picker label="Assign to" options={members.map(member => member.id)} value={value.assigneeId}
+        display={id => assigneeName(members, id)} placeholder="Unassigned" searchable clear disabled={disabled}
+        onChange={assigneeId => change({ ...value, assigneeId })} />
+    </div>}
     <label>Owner<input value={value.owner} onChange={e => change({ ...value, owner: e.target.value })} disabled={disabled} /></label>
     {!!value.caseIds.length && <ul className="defectLinks" aria-label="Additional test cases">{value.caseIds.map(id => <li key={id}>
       {label(id)} <button type="button" aria-label={`Remove link to ${label(id)}`} disabled={disabled} onClick={() => change({ ...value, caseIds: value.caseIds.filter(caseId => caseId !== id) })}>Remove</button>
@@ -78,30 +93,44 @@ function csvCell(value: string) {
   return `"${(/^[\s]*[=+\-@]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
 }
 
-export function DefectDetails({ defect, cases, label, editable, busy, act }: {
+export function DefectDetails({ members, defect, cases, label, editable, busy, act, onDirtyChange }: {
+  members?: Member[];
   defect: Defect;
   cases: Case[];
   label: (id: number) => string;
   editable: boolean;
   busy: boolean;
   act: StageProps["act"];
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [edit, showEdit] = useState(false);
   const [value, change] = useState(() => defectFields(defect));
   const id = defectId(defect.id);
   const description = () => draftDescription(defect, label);
+  const update = (next: DefectFields) => {
+    change(next);
+    onDirtyChange?.(true);
+  };
+  const cancel = () => {
+    change(defectFields(defect));
+    showEdit(false);
+    onDirtyChange?.(false);
+  };
   return <div className="defectDetails">
     {edit && editable ? <form className="findingForm" onSubmit={async e => {
       e.preventDefault();
-      if (!busy && validDefectFields(value) && await act("defect_update", { id: defect.id, ...defectPayload(value) })) showEdit(false);
+      if (!busy && validDefectFields(value) && await act("defect_update", { id: defect.id, ...defectPayload(value) })) {
+        showEdit(false);
+        onDirtyChange?.(false);
+      }
     }}>
-      <DefectControls value={value} change={change} cases={cases} primary={defect.case} disabled={busy} />
-      <footer><button type="button" disabled={busy} onClick={() => showEdit(false)}>Cancel</button><button className="primary" disabled={busy || !validDefectFields(value)}>Save defect details</button></footer>
+      <DefectControls members={members} value={value} change={update} cases={cases} primary={defect.case} disabled={busy} />
+      <footer><button type="button" disabled={busy} onClick={cancel}>Cancel</button><button className="primary" disabled={busy || !validDefectFields(value)}>Save defect details</button></footer>
     </form> : <>
       {defect.caseIds?.length ? <div><h3>Additional test cases</h3><ul>{defect.caseIds.map(caseId => <li key={caseId}>{label(caseId)}</li>)}</ul></div> : null}
       {defect.workaround && <div className="execContext"><b>Workaround</b><p>{defect.workaround}</p></div>}
       {(defect.knownIssue || defect.foundInProduction) && <p>{[defect.knownIssue && "Known issue for release", defect.foundInProduction && "Found in production"].filter(Boolean).join(" · ")}</p>}
-      {editable && <div><button disabled={busy} onClick={() => { change(defectFields(defect)); showEdit(true); }}>Edit defect details</button></div>}
+      {editable && <div><button type="button" disabled={busy} onClick={() => { change(defectFields(defect)); onDirtyChange?.(false); showEdit(true); }}>Edit defect details</button></div>}
     </>}
     {!!defect.history?.length && <details><summary>Status history ({defect.history.length})</summary><ol>{defect.history.map((event, index) => <li key={`${event.at}-${index}`}>
       <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time> · {event.status.replaceAll("-", " ")}{event.attempt !== undefined && ` · A${event.attempt}`}

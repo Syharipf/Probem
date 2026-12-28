@@ -475,6 +475,8 @@ pub(super) struct Defect {
     pub severity: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    #[serde(rename = "assigneeId", default, skip_serializing_if = "Option::is_none")]
+    pub assignee_id: Option<String>,
     pub status: DefectStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revision: Option<u64>,

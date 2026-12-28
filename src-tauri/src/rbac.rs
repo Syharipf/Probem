@@ -87,7 +87,8 @@ pub fn allowed(role: &str, action: &str, channel: Channel) -> bool {
     match action {
         "read" | "version" | "trace_previous" | "coverage_trend" | "closure_inspect"
         | "mcp_setup" | "mcp_issue" | "mcp_revoke" | "change_password" | "access" | "logout"
-        | "session_resume" => true,
+        | "session_resume" | "notifications" | "notification_dismiss" => true,
+        "assignable_members" => is_tester(role),
         "preview_attachment" | "download_attachment" | "download_stage" => {
             channel == Channel::Desktop
         }
@@ -185,6 +186,9 @@ fn host_action(action: &str) -> bool {
             | "logout"
             | "version"
             | "read"
+            | "assignable_members"
+            | "notifications"
+            | "notification_dismiss"
             | "plan"
             | "scope"
             | "planning"
@@ -200,6 +204,7 @@ fn host_action(action: &str) -> bool {
             | "case_batch"
             | "manual"
             | "defect"
+            | "defect_update"
             | "transition"
             | "approve"
             | "ready"
@@ -258,6 +263,9 @@ pub fn require_state(
         action,
         "read"
             | "version"
+            | "notifications"
+            | "notification_dismiss"
+            | "assignable_members"
             | "trace_previous"
             | "coverage_trend"
             | "closure_inspect"
@@ -297,6 +305,9 @@ pub fn actions() -> &'static [&'static str] {
     &[
         "read",
         "version",
+        "assignable_members",
+        "notifications",
+        "notification_dismiss",
         "trace_previous",
         "coverage_trend",
         "closure_inspect",

@@ -175,6 +175,20 @@ pub(super) fn defect_severity(data: &V) -> Result<Option<String>> {
     Ok(severity)
 }
 
+pub(super) fn defect_assignee(data: &V) -> Result<Option<String>> {
+    let Some(value) = data.get("assigneeId") else {
+        return Ok(None);
+    };
+    if value.is_null() || value.as_str().is_some_and(|id| id.trim().is_empty()) {
+        return Ok(None);
+    }
+    let id = value.as_str().ok_or("Invalid defect assignee")?;
+    if id.len() > 128 || id.chars().any(char::is_control) || id.trim() != id {
+        return Err("Invalid defect assignee".into());
+    }
+    Ok(Some(id.to_owned()))
+}
+
 impl Attempt {
     pub(super) fn environment_id(&self) -> Option<&str> {
         self.environment.as_ref()?.get("id")?.as_str()
@@ -611,12 +625,19 @@ impl State {
             .get("owner")
             .map(|_| optional_text(data, "owner", 4096))
             .transpose()?;
+        let assignee_id = data
+            .get("assigneeId")
+            .map(|_| defect_assignee(data))
+            .transpose()?;
         let defect = &mut self.defects[index];
         if let Some(severity) = severity {
             defect.severity = severity;
         }
         if let Some(owner) = owner {
             defect.owner = owner;
+        }
+        if let Some(assignee_id) = assignee_id {
+            defect.assignee_id = assignee_id;
         }
         details.history = std::mem::take(&mut defect.detail.history);
         defect.detail = details;

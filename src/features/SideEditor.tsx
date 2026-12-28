@@ -7,12 +7,14 @@ export function SideEditor({
   close,
   children,
   error,
+  dirty,
 }: {
   title: string;
   busy: boolean;
   close: () => void;
   children: ReactNode;
   error?: string;
+  dirty?: boolean;
 }) {
   const [wide, expand] = useState(false);
   const [mini, minimize] = useState(false);
@@ -28,12 +30,13 @@ export function SideEditor({
         ?.focus({ preventScroll: true });
   }, [mini]);
   function markChanged() {
+    if (dirty !== undefined) return;
     changed.current = true;
     confirm(false);
   }
   function dismiss() {
     if (busy) return;
-    if (!changed.current) return close();
+    if (!(dirty ?? changed.current)) return close();
     minimize(false);
     confirm(true);
   }

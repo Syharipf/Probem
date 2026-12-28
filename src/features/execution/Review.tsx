@@ -1,13 +1,13 @@
 import { SideEditor } from "../SideEditor";
 import { FindingFiles } from "./FindingFiles";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { canTest, canApprove, executionReady, type StageProps } from "../stage";
 import { Picker } from "../requirements/Picker";
 import { AttemptDetails, caseName } from "./Evidence";
 import { validText } from "./validation";
 import { evaluatePlanningCriteria, planningExecutionSuspended } from "../planning/criteria";
-import { DefectControls, DefectDetails, defectFields, defectPayload, validDefectFields } from "./DefectDetails";
-import { defectAge, defectId, failureDraft, latestFailures, similarDefects } from "./defectModel";
+import { assigneeName, type Member, DefectControls, DefectDetails, defectFields, defectPayload, validDefectFields } from "./DefectDetails";
+import { defectAge, defectId, failureDraft, latestFailures, similarDefects, type Defect } from "./defectModel";
 import { ReadinessTools } from "../environment/ReadinessTools";
 
 const checks = {
@@ -183,6 +183,131 @@ const steps: Record<string, string> = {
   triaged: "Start fix",
   fixing: "Mark ready for retest",
 };
+
+export function DefectPreview({
+  members = [],
+  stage,
+  defect,
+  current,
+  label,
+  close,
+  dirty,
+  onDirtyChange,
+}: {
+  members?: Member[];
+  stage: StageProps;
+  defect: Defect;
+  current: boolean;
+  label: (id: number) => string;
+  close: () => void;
+  dirty: boolean;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const { w: { state: s }, role, busy, act, file } = stage;
+  const attempt = current ? s.attempts.find((row) => row.id === defect.attempt) : undefined;
+  const test = current ? s.cases.find((row) => row.id === defect.case) : undefined;
+  const retest = current && defect.retest !== undefined
+    ? s.attempts.find((row) => row.id === defect.retest)
+    : undefined;
+  const createdAt = defect.createdAt && Number.isFinite(Date.parse(defect.createdAt))
+    ? new Date(defect.createdAt).toLocaleString()
+    : "Not recorded";
+  const editable = current && canTest(role);
+
+  return (
+    <SideEditor
+      title={`Preview ${defectId(defect.id)} · ${defect.title}`}
+      busy={busy}
+      dirty={dirty}
+      close={close}
+    >
+      <div className="defectPreview">
+        {dirty && <p role="status">Unsaved defect detail edits. Save or cancel them before previewing another defect.</p>}
+        <h2>Defect details</h2>
+        <dl className="defectSummary">
+          <div><dt>Status</dt><dd data-outcome={defect.status === "closed" ? "pass" : "blocked"}>{defect.status.replaceAll("-", " ")}</dd></div>
+          <div><dt>Severity</dt><dd>{defect.severity || "Unrated"}</dd></div>
+          <div><dt>Priority</dt><dd>{defect.priority || "Not set"}</dd></div>
+          {(members.length > 0 || defect.assigneeId) && <div><dt>Assigned to</dt><dd>{assigneeName(members, defect.assigneeId)}</dd></div>}
+          <div><dt>Owner</dt><dd>{defect.owner || "Unassigned"}</dd></div>
+          <div><dt>Primary test case</dt><dd>{label(defect.case)}</dd></div>
+          <div><dt>Original attempt</dt><dd>A{defect.attempt}</dd></div>
+          <div><dt>Revision</dt><dd>{defect.revision ?? s.revision}</dd></div>
+          <div><dt>Created</dt><dd>{createdAt}</dd></div>
+          {defect.retest !== undefined && <div><dt>Retest attempt</dt><dd>A{defect.retest}</dd></div>}
+        </dl>
+
+        <section className="defectPreviewSection">
+          <h3>Steps to reproduce</h3>
+          <p>{defect.reproduction?.trim() ? defect.reproduction : "No reproduction steps recorded."}</p>
+        </section>
+        {(defect.knownIssue || defect.foundInProduction) && <p className="defectPreviewFlags">
+          {[defect.knownIssue && "Known issue for release", defect.foundInProduction && "Found in production"].filter(Boolean).join(" · ")}
+        </p>}
+
+        <div className="defectPreviewSection">
+          <h3>Supporting files</h3>
+          <FindingFiles
+            file={file}
+            ids={defect.attachments}
+            disabled={busy}
+            append={
+              editable && executionReady(s)
+                ? (id) => act("finding_files", {
+                    kind: "defect",
+                    id: defect.id,
+                    attachments: [id],
+                  })
+                : undefined
+            }
+          />
+          {!defect.attachments?.length && <p>No supporting files attached.</p>}
+        </div>
+
+        <section className="defectPreviewSection">
+          <h3>Defect metadata and history</h3>
+          <DefectDetails
+            members={members}
+            defect={defect}
+            cases={s.cases}
+            label={current ? label : (id) => `Case ${id}`}
+            editable={editable}
+            busy={busy}
+            act={act}
+            onDirtyChange={onDirtyChange}
+          />
+        </section>
+
+        {attempt ? <section className="defectPreviewSection">
+          <h3>Original failure · A{attempt.id}</h3>
+          <AttemptDetails stage={stage} readOnly attempt={attempt} test={test} />
+        </section> : current ? <p role="status">Original test result unavailable in this revision.</p> : (
+          <p>Open revision {defect.revision} to view the original test result.</p>
+        )}
+
+        {retest ? <section className="defectPreviewSection">
+          <h3>Retest · {retest.status} · A{retest.id}</h3>
+          <AttemptDetails stage={stage} readOnly attempt={retest} test={test} />
+        </section> : defect.retest !== undefined && current ? (
+          <p role="status">Retest result A{defect.retest} is unavailable in this revision.</p>
+        ) : null}
+
+        {steps[defect.status] ? (
+          <button
+            className="primary"
+            disabled={busy || !executionReady(s) || (!canTest(role) && role !== "developer")}
+            onClick={() => act("transition", { id: defect.id })}
+          >
+            {steps[defect.status]}
+          </button>
+        ) : defect.status === "ready-for-retest" ? (
+          <p>A tester must record a new result. A pass closes the defect. Other outcomes reopen it.</p>
+        ) : null}
+      </div>
+    </SideEditor>
+  );
+}
+
 export function Defects(props: StageProps) {
   const {
     file,
@@ -197,6 +322,38 @@ export function Defects(props: StageProps) {
   const [reproduction, describe] = useState("");
   const [query, search] = useState("");
   const [view, show] = useState<"all" | "retest" | "known">("all");
+  const [selectedId, selectDefect] = useState<number>();
+  const { accounts, visible, projectKey } = props;
+  const [directory, setDirectory] = useState<{ accounts: typeof accounts; projectKey?: string; members: Member[] }>();
+  const members = directory && directory.accounts === accounts && directory.projectKey === projectKey ? directory.members : [];
+  const [memberError, setMemberError] = useState(false);
+  useEffect(() => {
+    if (!accounts || visible === false || (!adding && selectedId === undefined && !s.defects.some(d => d.assigneeId))) return;
+    let active = true;
+    setMemberError(false);
+    accounts<Member[]>("assignable_members").then(rows => {
+      if (active) setDirectory({ accounts, projectKey, members: rows ?? [] });
+    }).catch(() => {
+      if (active) {
+        setDirectory(undefined);
+        setMemberError(true);
+      }
+    });
+    return () => { active = false; };
+  }, [accounts, projectKey, visible, adding, selectedId, s.defects]);
+  const [previewDirty, setPreviewDirty] = useState(false);
+  const previewButton = useRef<HTMLButtonElement | null>(null);
+  const searchInput = useRef<HTMLInputElement | null>(null);
+  const defectList = useRef<HTMLDivElement | null>(null);
+  const previousSelected = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (previousSelected.current !== undefined && selectedId === undefined && !adding) {
+      if (previewButton.current?.isConnected) previewButton.current.focus({ preventScroll: true });
+      else if (searchInput.current?.isConnected) searchInput.current.focus({ preventScroll: true });
+      else defectList.current?.focus({ preventScroll: true });
+    }
+    previousSelected.current = selectedId;
+  }, [selectedId, adding]);
   const failures = latestFailures(s.attempts);
   const [id, pick] = useState("");
   const [title, write] = useState("");
@@ -213,7 +370,7 @@ export function Defects(props: StageProps) {
     !!metadata.owner || !!metadata.severity || !!metadata.priority ||
     !!metadata.caseIds.length || metadata.knownIssue ||
     !!metadata.workaround || metadata.foundInProduction;
-  useEffect(() => writing(dirty), [dirty, writing]);
+  useEffect(() => writing(dirty || previewDirty), [dirty, previewDirty, writing]);
   const reset = () => {
     openForm(false);
     setFiles([]);
@@ -236,6 +393,19 @@ export function Defects(props: StageProps) {
   }
   const similar = adding && title.trim() ? similarDefects(title, s.defects) : [];
   const currentRevision = (defect: typeof s.defects[number]) => !defect.revision || defect.revision === s.revision;
+  const selected = selectedId === undefined ? undefined : s.defects.find((defect) => defect.id === selectedId);
+  const closePreview = () => {
+    setPreviewDirty(false);
+    selectDefect(undefined);
+  };
+  const openPreview = (defect: Defect, button: HTMLButtonElement) => {
+    if (adding || (previewDirty && selectedId !== defect.id)) return;
+    previewButton.current = button;
+    if (selectedId !== defect.id) {
+      setPreviewDirty(false);
+      selectDefect(defect.id);
+    }
+  };
   const retestQueue = s.defects.filter(d => d.status === "ready-for-retest");
   const knownIssues = s.defects.filter(d => d.knownIssue && d.status !== "closed");
   const label = (id: number) => {
@@ -250,6 +420,7 @@ export function Defects(props: StageProps) {
         defectId(d.id),
         d.title,
         d.owner,
+        d.assigneeId && assigneeName(members, d.assigneeId),
         d.severity,
         d.priority,
         d.status.replaceAll("-", " "),
@@ -259,6 +430,7 @@ export function Defects(props: StageProps) {
     );
   return (
     <>
+      {memberError && <p role="alert">Could not load project accounts. Reopen the defect to retry.</p>}
       {!canTest(role) ? (
         <p>
           {role === "developer"
@@ -268,7 +440,7 @@ export function Defects(props: StageProps) {
       ) : adding ? (
         <SideEditor title="Log a defect" busy={busy} close={reset}>
           <form
-            className="stageCard findingForm"
+            className="findingForm defectCreateForm"
             onSubmit={async (e) => {
               e.preventDefault();
               if (
@@ -286,77 +458,87 @@ export function Defects(props: StageProps) {
                 reset();
             }}
           >
-            <div className="execPair">
-              <div>
-                Latest failure
-                <Picker
-                  label="Latest failure"
-                  value={id}
-                  options={failures.map((a) => String(a.id))}
-                  onChange={chooseFailure}
-                  searchable
-                  disabled={busy || !canTest(role)}
-                  display={(v) => {
-                    const a = failures.find((row) => String(row.id) === v);
-                    return a
-                      ? [
-                        "A" + v,
-                        label(a.case),
-                        s.catalog?.datasets?.find(row => row.id === a.datasetId)?.title ?? a.datasetId,
-                        a.environment?.name ?? a.environment?.title,
-                        s.catalog?.devices?.find(row => row.id === a.deviceId)?.title ?? a.deviceId,
-                      ].filter(Boolean).join(" · ")
-                      : "Choose a current failure";
-                  }}
+            <fieldset disabled={busy} className="defectCreateFields">
+              <section className="defectCreateGroup">
+                <h2>Failure and summary</h2>
+                <div className="execPair">
+                  <div>
+                    Latest failure
+                    <Picker
+                      label="Latest failure"
+                      value={id}
+                      options={failures.map((a) => String(a.id))}
+                      onChange={chooseFailure}
+                      searchable
+                      disabled={busy || !canTest(role)}
+                      display={(v) => {
+                        const a = failures.find((row) => String(row.id) === v);
+                        return a
+                          ? [
+                            "A" + v,
+                            label(a.case),
+                            s.catalog?.datasets?.find(row => row.id === a.datasetId)?.title ?? a.datasetId,
+                            a.environment?.name ?? a.environment?.title,
+                            s.catalog?.devices?.find(row => row.id === a.deviceId)?.title ?? a.deviceId,
+                          ].filter(Boolean).join(" · ")
+                          : "Choose a current failure";
+                      }}
+                    />
+                  </div>
+                  <label>
+                    Defect summary
+                    <input
+                      placeholder="What went wrong?"
+                      required
+                      value={title}
+                      onChange={(e) => write(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {!!similar.length && <div className="execContext" role="status">
+                  <b>Similar open defects</b>
+                  <ul>{similar.map(defect => <li key={defect.id}>{defectId(defect.id)} · {defect.title}</li>)}</ul>
+                </div>}
+              </section>
+              <section className="defectCreateGroup">
+                <h2>Classification and ownership</h2>
+                <DefectControls members={members} value={metadata} change={edit} cases={s.cases} primary={issue?.case} disabled={busy} />
+              </section>
+              <section className="defectCreateGroup">
+                <h2>Reproduction and attachments</h2>
+                <label>
+                  Steps to reproduce (optional)
+                  <textarea
+                    rows={3}
+                    value={reproduction}
+                    onChange={(e) => describe(e.target.value)}
+                    placeholder={
+                      "1. Open the sign-in page\n2. Enter valid credentials\n3. Select Sign in"
+                    }
+                  />
+                </label>
+                {reproduction.trim() && !validText(reproduction) && (
+                  <small role="alert">Use up to 4096 UTF-8 bytes.</small>
+                )}
+                <FindingFiles
+                  file={file}
+                  ids={files}
+                  edit={setFiles}
+                  disabled={busy}
                 />
-              </div>
-              <label>
-                Defect summary
-                <input
-                  placeholder="What went wrong?"
-                  required
-                  value={title}
-                  onChange={(e) => write(e.target.value)}
-                  disabled={busy || !canTest(role)}
-                />
-              </label>
-            </div>
-            {!!similar.length && <div className="execContext" role="status">
-              <b>Similar open defects</b>
-              <ul>{similar.map(defect => <li key={defect.id}>{defectId(defect.id)} · {defect.title}</li>)}</ul>
-            </div>}
-            <DefectControls value={metadata} change={edit} cases={s.cases} primary={issue?.case} disabled={busy} />
-            {issue && (
-              <div className="failureContext">
-                <AttemptDetails
-                  stage={props}
-                  readOnly
-                  attempt={issue}
-                  test={s.cases.find((c) => c.id === issue.case)}
-                />
-              </div>
-            )}
-            <label>
-              Steps to reproduce (optional)
-              <textarea
-                rows={3}
-                value={reproduction}
-                disabled={busy}
-                onChange={(e) => describe(e.target.value)}
-                placeholder={
-                  "1. Open the sign-in page\n2. Enter valid credentials\n3. Select Sign in"
-                }
-              />
-            </label>
-            {reproduction.trim() && !validText(reproduction) && (
-              <small role="alert">Use up to 4096 UTF-8 bytes.</small>
-            )}
-            <FindingFiles
-              file={file}
-              ids={files}
-              edit={setFiles}
-              disabled={busy}
-            />
+              </section>
+              {issue && <section className="defectCreateGroup">
+                <h2>Original failure result</h2>
+                <div className="failureContext">
+                  <AttemptDetails
+                    stage={props}
+                    readOnly
+                    attempt={issue}
+                    test={s.cases.find((c) => c.id === issue.case)}
+                  />
+                </div>
+              </section>}
+            </fieldset>
             <footer>
               {dirty && (
                 <button type="button" onClick={reset} disabled={busy}>
@@ -380,6 +562,7 @@ export function Defects(props: StageProps) {
           <h2>Defects · {s.defects.length}</h2>
           {!!s.defects.length && (
             <input
+              ref={searchInput}
               className="defectSearch"
               type="search"
               aria-label="Search defects"
@@ -391,8 +574,10 @@ export function Defects(props: StageProps) {
           {canTest(role) && failures.length > 0 && (
             <button
               className="primary"
-              disabled={busy || adding}
+              disabled={busy || adding || previewDirty}
+              title={previewDirty ? "Save or cancel defect detail edits first." : undefined}
               onClick={() => {
+                closePreview();
                 openForm(true);
                 if (failures.length === 1) chooseFailure(String(failures[0].id));
               }}
@@ -413,22 +598,13 @@ export function Defects(props: StageProps) {
             <button onClick={() => { search(""); show("all"); }}>Clear filters</button>
           </p>
         )}
-        {!!filtered.length && <div className="scrollRegion defectList" role="region" aria-label="Defect results" tabIndex={0}>{filtered.map((d) => {
+        {!!filtered.length && <div ref={defectList} className="scrollRegion defectList" role="region" aria-label="Defect results" tabIndex={0}>{filtered.map((d) => {
           const current = currentRevision(d);
           const age = defectAge(d);
           const reopens = d.history?.filter(event => event.status === "reopened").length ?? 0;
-          const attempt = current
-            ? s.attempts.find((a) => a.id === d.attempt)
-            : undefined;
-          const test = current
-            ? s.cases.find((c) => c.id === d.case)
-            : undefined;
-          const retest = current
-            ? s.attempts.find((a) => a.id === d.retest)
-            : undefined;
+          const isSelected = selectedId === d.id;
           return (
-            <details className="defectRow" key={d.id}>
-              <summary>
+            <article className={`defectRow${isSelected ? " selected" : ""}`} key={d.id}>
                 <div>
                   <small>
                     {defectId(d.id)} · A{d.attempt} ·
@@ -439,7 +615,11 @@ export function Defects(props: StageProps) {
                     {age !== null && ` · ${d.status === "closed" ? "Closed after" : "Open"} ${age} d`}{reopens > 0 && ` · Reopened ${reopens}`}
                   </small>
                 </div>
-                <span>{d.owner || "Unassigned"}</span>
+                <span>
+                  <small>Owner</small>
+                  {d.owner || "Unassigned"}
+                  {d.assigneeId && <small>Assigned to {assigneeName(members, d.assigneeId)}</small>}
+                </span>
                 <span
                   data-outcome={
                     d.severity === "Critical" || d.severity === "High"
@@ -447,89 +627,41 @@ export function Defects(props: StageProps) {
                       : undefined
                   }
                 >
+                  <small>Severity</small>
                   {d.severity || "Unrated"}
                   {d.priority && <small>Priority {d.priority}</small>}
                 </span>
                 <strong
                   data-outcome={d.status === "closed" ? "pass" : "blocked"}
                 >
+                  <small>Status</small>
                   {d.status.replaceAll("-", " ")}
                 </strong>
-                <span aria-hidden="true" className="defectArrow">
-                  ⌄
-                </span>
-              </summary>
-              {d.reproduction && (
-                <div className="execContext">
-                  <b>Steps to reproduce</b>
-                  <p>{d.reproduction}</p>
-                </div>
-              )}
-              <DefectDetails defect={d} cases={s.cases} label={current ? label : id => `Case ${id}`} editable={current && canTest(role)} busy={busy} act={act} />
-              <FindingFiles
-                file={file}
-                ids={d.attachments}
-                disabled={busy}
-                append={
-                  current && canTest(role) && executionReady(s)
-                    ? (id) =>
-                        act("finding_files", {
-                          kind: "defect",
-                          id: d.id,
-                          attachments: [id],
-                        })
-                    : undefined
-                }
-              />
-              {attempt && (
-                <>
-                  <h3>Original failure</h3>
-                  <AttemptDetails
-                    stage={props}
-                    readOnly
-                    attempt={attempt}
-                    test={test}
-                  />
-                </>
-              )}
-              {!current && (
-                <p>
-                  Open revision {d.revision} to view the original test result.
-                </p>
-              )}
-              {retest && (
-                <>
-                  <h3>Retest · {retest.status}</h3>
-                  <AttemptDetails
-                    stage={props}
-                    readOnly
-                    attempt={retest}
-                    test={test}
-                  />
-                </>
-              )}
-              {steps[d.status] ? (
                 <button
-                  className="primary"
-                  disabled={
-                    busy || !executionReady(s) || (!canTest(role) && role !== "developer")
-                  }
-                  onClick={() => act("transition", { id: d.id })}
+                  type="button"
+                  className="defectPreviewButton"
+                  aria-label={`Preview ${defectId(d.id)}: ${d.title}`}
+                  aria-pressed={isSelected}
+                  disabled={adding || (previewDirty && !isSelected)}
+                  title={previewDirty && !isSelected ? "Save or cancel defect detail edits first." : undefined}
+                  onClick={(event) => openPreview(d, event.currentTarget)}
                 >
-                  {steps[d.status]}
+                  Preview
                 </button>
-              ) : (
-                d.status === "ready-for-retest" && (
-                  <p>
-                    A tester must record a new result. A pass closes the defect.
-                    Other outcomes reopen it.
-                  </p>
-                )
-              )}
-            </details>
+            </article>
           );
         })}</div>}
       </section>
+      {selected && <DefectPreview
+        members={members}
+        stage={props}
+        defect={selected}
+        current={currentRevision(selected)}
+        label={label}
+        close={closePreview}
+        dirty={previewDirty}
+        onDirtyChange={setPreviewDirty}
+      />}
     </>
   );
 }

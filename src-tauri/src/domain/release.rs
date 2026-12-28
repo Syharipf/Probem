@@ -643,6 +643,7 @@ mod tests {
             reproduction: None,
             created_at: None,
             owner: None,
+            assignee_id: None,
             revision: None,
             retest: None,
             detail: Default::default(),

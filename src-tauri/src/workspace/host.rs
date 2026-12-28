@@ -179,8 +179,9 @@ pub fn dispatch(root: &Path, folder: &Path, op: &str, token: &str, data: &Value)
                 _ => Ok(shared(live(&tx)?)),
             }
         }
-        "plan" | "scope" | "planning" | "planning_approve" | "planning_comment" | "planning_template" | "catalog" | "requirement" | "requirement_delete"
-        | "requirements_bulk" | "case" | "case_update" | "case_batch" | "manual" | "defect" | "transition" | "approve"
+        "assignable_members" | "notifications" | "notification_dismiss"
+        | "plan" | "scope" | "planning" | "planning_approve" | "planning_comment" | "planning_template" | "catalog" | "requirement" | "requirement_delete"
+        | "requirements_bulk" | "case" | "case_update" | "case_batch" | "manual" | "defect" | "defect_update" | "transition" | "approve"
         | "ready" | "risk_accept" | "risk_endorse" | "risk_from_defect" | "trace_previous" | "coverage_trend" | "assurance" | "closure_approval" | "environment_event" => {
             if !data.is_object() || (op == "catalog" && !catalog(field(data, "section")?)) {
                 return Err("Unsupported workspace change".into());
@@ -234,6 +235,9 @@ fn host_rechecks_team_permissions() {
     .unwrap();
     let token = user["token"].as_str().unwrap();
     assert_eq!(run("version", token, json!({})).unwrap(), 0);
+    assert_eq!(run("assignable_members", token, json!({})).unwrap().as_array().unwrap().len(), 2);
+    assert_eq!(run("notifications", token, json!({})).unwrap(), json!([]));
+    assert_eq!(run("notification_dismiss", token, json!({"id":1})).unwrap(), true);
     for op in ["backup", "approve", "mcp_issue", "add_account", "setup"] {
         assert!(run(op, token, json!({})).is_err());
     }

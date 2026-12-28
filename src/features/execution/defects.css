@@ -6,3 +6,43 @@
 .defectLinks { display: grid; gap: 6px; margin: 0; padding-inline-start: 20px; }
 .defectDetails .execContext p { white-space: pre-wrap; }
 .reqPage .execPage .defectDetails details summary { display: block; margin: 0; }
+.defectPreview { display: grid; gap: 14px; min-width: 0; }
+.defectPreview h2 { margin: 0; }
+.defectPreview h3 { margin: 4px 0 8px; }
+.defectPreview p { max-width: none; overflow-wrap: anywhere; }
+.defectPreviewSection { min-width: 0; }
+.defectPreviewSection > p { white-space: pre-wrap; }
+.defectSummary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--canvas); }
+.defectSummary > div { min-width: 0; }
+.defectSummary dt { color: var(--muted); font-size: 11px; }
+.defectSummary dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+.defectPreviewFlags { color: var(--muted); }
+.defectPreview .findingFiles { margin-block: 0; padding: 0; background: none; }
+.defectPreview .evidenceDetail { padding: 0; }
+.reqPage .execPage .reqEditor .defectCreateForm {
+  display: block;
+  flex: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.defectCreateFields { display: grid; gap: 18px; }
+.defectCreateGroup { display: grid; gap: 10px; min-width: 0; }
+.defectCreateGroup + .defectCreateGroup { padding-top: 14px; border-top: 1px solid var(--border); }
+.defectCreateGroup h2 { margin: 0; font-size: 14px; }
+.defectCreateGroup .execPair { margin-bottom: 0; }
+.reqPage .execPage .reqEditor .defectCreateForm footer {
+  position: sticky;
+  z-index: 2;
+  bottom: -18px;
+  margin: 18px -20px -18px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: #1f2024;
+  box-shadow: 0 -8px 18px #1f2024cc;
+}
+@container (max-width: 500px) {
+  .defectSummary { grid-template-columns: minmax(0, 1fr); }
+}

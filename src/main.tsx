@@ -1,3 +1,5 @@
+import { PublishInbox, type Inbox } from "./features/assignmentInbox";
+import { defectId } from "./features/execution/defectModel";
 import { hosted, available } from "./hosted";
 import { AccountMenu } from "./features/AccountMenu";
 import { RemoveProject } from "./features/RemoveProject";
@@ -339,14 +341,17 @@ function Projects({
 }
 
 function Notifications({
+  inbox,
   failure,
   dismiss,
 }: {
+  inbox?: Inbox;
   failure: string;
   dismiss: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const hasAlerts = failure || !!inbox?.items.length || inbox?.error;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -372,18 +377,29 @@ function Notifications({
         type="button"
         ref={trigger}
         title="Notifications"
-        aria-label={failure ? "Notifications, alert available" : "Notifications"}
+        aria-label={hasAlerts ? "Notifications, alert available" : "Notifications"}
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((current) => !current)}
       >
         <Bell aria-hidden="true" />
-        {failure && <span className="notificationBadge" aria-hidden="true" />}
+        {hasAlerts && <span className="notificationBadge" aria-hidden="true" />}
       </button>
       {open && (
         <div className="notificationPopup" id={id} role="region" aria-label="Notifications" tabIndex={0}>
           <h2>Notifications</h2>
-          {failure ? (
+          {inbox?.error && <p role="alert">{inbox.error}</p>}
+          {inbox?.items.map(item => (
+            <div className="notificationItem" key={item.id}>
+              <p>Assigned to you · {defectId(item.defectId)} · {item.title}</p>
+              <button type="button" aria-label={`Dismiss assignment for ${defectId(item.defectId)}`}
+                onClick={() => {
+                  void inbox.dismiss(item.id);
+                  trigger.current?.focus();
+                }}>Dismiss</button>
+            </div>
+          ))}
+          {failure && (
             <div className="notificationItem">
               <p>{failure}</p>
               <button
@@ -397,7 +413,8 @@ function Notifications({
                 Dismiss
               </button>
             </div>
-          ) : (
+          )}
+          {!hasAlerts && (
             <p>No new notifications.</p>
           )}
         </div>
@@ -602,6 +619,7 @@ function Navigation({
 }
 
 function App() {
+  const [inbox, setInbox] = useState<Inbox>();
   const manager = useProjects();
   const guarded = useRef(new Set<string>()).current;
   const [activityByProject, setActivityByProject] = useState<Record<string, ActivityProject>>({});
@@ -770,7 +788,7 @@ function App() {
             select={select}
           />}
           <div className="headerActions">
-            <Notifications failure={manager.failure} dismiss={() => manager.fail("")} />
+            <Notifications key={id} inbox={inbox} failure={manager.failure} dismiss={() => manager.fail("")} />
             <ActivityLog projects={activityByProject} />
             <div className="accountSlot" ref={setAccountSlot}>
               {!workPage && <AccountMenu project="Workspace" />}
@@ -814,6 +832,7 @@ function App() {
             </h1>
           </>
         )}
+        <PublishInbox value={setInbox}>
         {[undefined, ...manager.openProjects].map((project) => {
           const key = project?.id ?? "workspace";
           return (
@@ -884,6 +903,7 @@ function App() {
             />
           );
         })}
+        </PublishInbox>
       </main>
     </div>
   );

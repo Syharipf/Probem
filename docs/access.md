@@ -4,6 +4,12 @@ Masuk sekali ke Probem desktop atau ke satu server Host, lalu buka proyek yang d
 
 Buka **Project Settings → My Access** untuk melihat peran, kanal, akhir delegasi, serta izin yang diberikan atau ditolak. Backend juga memeriksa status workflow dan versi data ketika menjalankan aksi. Saat peran atau keanggotaan berubah, anggota harus masuk kembali dan menerbitkan ulang token yang diperlukan.
 
+## Penugasan defect
+
+Di **Defects**, buka **Log defect** atau pilih **Preview → Edit defect details**. Pilih akun proyek di **Assign to**, lalu simpan. Pilih **Unassigned** untuk menghapus penugasan. Kolom **Owner** tetap berupa teks bebas dan tidak mengirim notifikasi.
+
+Penerima dapat membuka lonceng **Notifications** di proyek yang sama pada desktop atau Host. Pilih **Dismiss** untuk menutup pemberitahuan tanpa mengubah penugasan atau status defect. Gunakan nomor seperti `DEF-007` di **Search defects** untuk menemukan detailnya. Pilihan akun memerlukan sesi akun proyek dan tidak tersedia dalam mode sementara.
+
 ## Daftar dan masuk di desktop
 
 Pilih **Sign up** untuk membuat akun dengan username, email, dan kata sandi. Email menjadi pengenal login lokal, dengan aturan keanggotaan proyek yang sama seperti username. Untuk membuka proyek, minta QA Lead menambahkan username baru melalui **Team access**. Akun lama tetap dapat masuk menggunakan username.

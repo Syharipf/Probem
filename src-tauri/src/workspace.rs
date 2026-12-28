@@ -213,6 +213,34 @@ fn perform_inner(
             return Err("This action is unavailable through MCP".into());
         }
     }
+    let session_account = || match caller {
+        Caller::DesktopAccount(session, token) | Caller::Host(session, token) => {
+            auth::session_account_id(&tx, session, token, role)
+        }
+        Caller::Desktop(_) | Caller::Mcp(_) | Caller::Ci(_) => Ok(None),
+    };
+    if matches!(op, "assignable_members" | "notifications" | "notification_dismiss") {
+        let account_id = session_account()?;
+        return match op {
+            "assignable_members" => Ok(match account_id {
+                Some(_) => crate::accounts::assignable_members(&tx, project)?,
+                None => json!([]),
+            }),
+            "notifications" => Ok(match account_id {
+                Some(account_id) => crate::accounts::inbox(&tx, project, &account_id)?,
+                None => json!([]),
+            }),
+            "notification_dismiss" => {
+                let account_id = account_id.ok_or("Sign in to this project")?;
+                let id = input["id"].as_i64().filter(|id| *id > 0)
+                    .ok_or("Select a notification")?;
+                crate::accounts::dismiss_notification(&tx, project, &account_id, id, &now())?;
+                tx.commit().map_err(sql)?;
+                Ok(json!(true))
+            }
+            _ => unreachable!(),
+        };
+    }
     if op == "read" {
         return overview(&tx, &state);
     }
@@ -241,6 +269,12 @@ fn perform_inner(
     if input["version"] != state["version"] {
         return Err("Workspace changed. Reload before submitting.".into());
     }
+    let previous_assignee = if op == "defect_update" {
+        state["defects"].as_array().and_then(|rows| rows.iter().find(|row| row["id"] == input["id"]))
+            .and_then(|row| row["assigneeId"].as_str()).map(str::to_owned)
+    } else {
+        None
+    };
     if op == "planning" && input["section"] == "criteria" && role == "tester" {
         let old = state["planning"]["criteria"].as_array().map(Vec::as_slice).unwrap_or(&[]);
         if input["rows"].as_array().is_some_and(|rows| rows.iter().any(|row|
@@ -420,6 +454,38 @@ fn perform_inner(
     }
     if !matches!(op, "export" | "snapshot" | "backup") {
         save_state(&tx, &mut state, job)?
+    }
+    if matches!(op, "defect" | "defect_update") {
+        let defect = state["defects"].as_array().and_then(|rows| {
+            if op == "defect" {
+                rows.last()
+            } else {
+                rows.iter().find(|row| row["id"] == input["id"])
+            }
+        });
+        if let Some(defect) = defect {
+            if let Some(account_id) = defect["assigneeId"].as_str()
+                .filter(|id| previous_assignee.as_deref() != Some(*id))
+            {
+                session_account()?.ok_or("Sign in to assign a defect")?;
+                let account = crate::accounts::account_by_id(&tx, account_id)?
+                    .ok_or("Choose an active member of this project")?;
+                if crate::accounts::membership(&tx, &account, project)?.is_none() {
+                    return Err("Choose an active member of this project".into());
+                }
+                let defect_id = defect["id"].as_u64().ok_or("Invalid defect ID")? as usize;
+                let title = defect["title"].as_str().ok_or("Invalid defect title")?;
+                crate::accounts::notify_assignment(
+                    &tx,
+                    project,
+                    account_id,
+                    defect_id,
+                    job,
+                    title,
+                    &now(),
+                )?;
+            }
+        }
     }
     if matches!(op, "risk_accept" | "risk_endorse" | "sign" | "restore" | "closure_approval") {
         if let Caller::Host(_, token) | Caller::DesktopAccount(_, token) = caller {

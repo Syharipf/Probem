@@ -1,7 +1,8 @@
 import { FindingFiles } from "./FindingFiles";
+import { SideEditor } from "../SideEditor";
 import { canTest, executionReady, type StageProps } from "../stage";
 import { origin } from "./origin";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -12,6 +13,7 @@ import {
 import { time, type Attempt, type Case } from "../../workspace";
 import { Picker } from "../requirements/Picker";
 import { attemptMatchesBuild } from "../planning/criteria";
+import { stepLines } from "../repository/steps";
 import "./evidence.css";
 
 const code = (id: number) => "TC-" + String(id).padStart(3, "0");
@@ -123,11 +125,13 @@ export function AttemptDetails({
   readOnly,
   attempt: a,
   test,
+  onDirtyChange,
 }: {
   stage: StageProps;
   readOnly?: boolean;
   attempt: Attempt;
   test?: Case;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const k6 = a.k6;
   const p95 = percentile(a);
@@ -138,6 +142,14 @@ export function AttemptDetails({
   const [quarantine, setQuarantine] = useState("");
   const editable = !readOnly && canTest(stage.role);
   const triageable = origin(a) === "OWASP ZAP" || origin(a) === "axe-core";
+  function cancelEdit() {
+    edit(false);
+    setReason("");
+    setText("");
+    setTriage("");
+    setQuarantine("");
+    onDirtyChange?.(false);
+  }
   return (
     <div className="evidenceDetail">
       <div>
@@ -210,20 +222,86 @@ export function AttemptDetails({
         if (!reason.trim() || !text.trim()) return;
         if (await stage.act("evidence_correct", { id: a.id, reason, text,
           ...(triage ? { triage } : {}), ...(quarantine ? { quarantine: quarantine === "quarantine" } : {}) })) {
-          edit(false); setReason(""); setText(""); setTriage(""); setQuarantine("");
+          cancelEdit();
         }
       }}>
-        <label>Reason<input required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} /></label>
-        <label>Correction<textarea required rows={3} maxLength={4096} value={text} onChange={event => setText(event.target.value)} /></label>
-        {triageable && <Picker label="Finding triage" clear value={triage} options={["Valid", "False positive", "Accepted"]} onChange={setTriage} />}
-        <Picker label="Flaky attempt" clear value={quarantine} options={["quarantine", "restore"]} onChange={setQuarantine}
+        <label>Reason<input required maxLength={512} value={reason} onChange={event => { setReason(event.target.value); onDirtyChange?.(true); }} /></label>
+        <label>Correction<textarea required rows={3} maxLength={4096} value={text} onChange={event => { setText(event.target.value); onDirtyChange?.(true); }} /></label>
+        {triageable && <Picker label="Finding triage" clear value={triage} options={["Valid", "False positive", "Accepted"]} onChange={value => { setTriage(value); onDirtyChange?.(true); }} />}
+        <Picker label="Flaky attempt" clear value={quarantine} options={["quarantine", "restore"]} onChange={value => { setQuarantine(value); onDirtyChange?.(true); }}
           display={value => value === "quarantine" ? "Quarantine" : "Remove quarantine"} />
         <footer>
-          <button type="button" onClick={() => edit(false)}>Cancel</button>
+          <button type="button" onClick={cancelEdit}>Cancel</button>
           <button className="primary" disabled={stage.busy || !reason.trim() || !text.trim()}>Append correction</button>
         </footer>
       </form>}
     </div>
+  );
+}
+
+export function EvidencePreview({
+  stage,
+  attempt,
+  test,
+  close,
+  dirty,
+  onDirtyChange,
+}: {
+  stage: StageProps;
+  attempt: Attempt;
+  test?: Case;
+  close: () => void;
+  dirty: boolean;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const procedure = stepLines(test?.steps ?? "").filter((step) => step.trim());
+  const dataset = attempt.datasetId
+    ? stage.w.state.catalog?.datasets?.find((row) => row.id === attempt.datasetId)?.title ?? "Archived data set"
+    : "Not set";
+  const device = attempt.environment?.device?.name ?? attempt.environment?.device?.title ??
+    stage.w.state.catalog?.devices?.find((row) => row.id === attempt.deviceId)?.title;
+  return (
+    <SideEditor
+      title={`Preview attempt A${attempt.id} · ${test?.title ?? "Unknown case"}`}
+      busy={stage.busy}
+      dirty={dirty}
+      close={close}
+    >
+      <div className="evidencePreview">
+        {dirty && <p role="status">Unsaved evidence correction. Save or cancel it before previewing another attempt.</p>}
+        <h2>Attempt details</h2>
+        <dl className="evidenceSummary">
+          <div><dt>Result</dt><dd data-outcome={attempt.status}>{outcomes.get(attempt.status) ?? attempt.status}</dd></div>
+          <div><dt>Test case</dt><dd>{code(attempt.case)} · {test?.title ?? "Unknown case"}</dd></div>
+          <div><dt>Source</dt><dd>{origin(attempt)}</dd></div>
+          <div><dt>Recorded</dt><dd>{time(attempt.at)}</dd></div>
+          <div><dt>Build</dt><dd>{attempt.build || "Unknown build"}</dd></div>
+          <div><dt>Case version</dt><dd>{attempt.caseVersion === undefined ? "Not recorded" : `v${attempt.caseVersion}`}</dd></div>
+          <div><dt>Dataset</dt><dd>{dataset}</dd></div>
+          <div><dt>Environment</dt><dd>{attempt.environment?.name ?? attempt.environment?.title ?? "Not recorded"}</dd></div>
+          <div><dt>Device</dt><dd>{device ?? "Not recorded"}</dd></div>
+          {attempt.durationMs !== undefined && <div><dt>Duration</dt><dd>{attempt.durationMs / 1000} s</dd></div>}
+          {attempt.runId && <div><dt>Test run</dt><dd>{attempt.runId}</dd></div>}
+          {attempt.reportJob !== undefined && <div><dt>Imported report</dt><dd>J{attempt.reportJob}</dd></div>}
+        </dl>
+        {!!attempt.steps?.length && <section className="evidencePreviewSteps">
+          <h3>Step results</h3>
+          <ol>{attempt.steps.map((step, index) => {
+            const stepIndex = step.index;
+            return <li key={`${stepIndex}-${index}`}>
+              <strong>{procedure[stepIndex] ?? `Step ${stepIndex + 1}`}</strong>
+              {test?.stepExpected?.[stepIndex] && <p>Expected · {test.stepExpected[stepIndex]}</p>}
+              <p><span data-outcome={step.status}>{step.status}</span>{step.note && ` · ${step.note}`}</p>
+            </li>;
+          })}</ol>
+        </section>}
+        <section className="evidencePreviewDetails">
+          <h3>Recorded evidence</h3>
+          <AttemptDetails stage={stage} attempt={attempt} test={test} onDirtyChange={onDirtyChange} />
+          {!attempt.attachments?.length && <p>No supporting files attached.</p>}
+        </section>
+      </div>
+    </SideEditor>
   );
 }
 
@@ -243,9 +321,27 @@ export function Evidence({
   const targetBuild = stage.w.state.build;
   const [latest, limit] = useState(false);
   const [selected, expand] = useState<number>();
+  const [previewDirty, setPreviewDirty] = useState(false);
+  const previewMode = stage.page === "Evidence";
   const [page, move] = useState(0);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const previewButton = useRef<HTMLButtonElement | null>(null);
+  const previousSelected = useRef<number | undefined>(undefined);
   const id = useId();
+  useEffect(() => {
+    if (!previewMode) return;
+    stage.writing(previewDirty);
+    return () => stage.writing(false);
+  }, [previewMode, previewDirty, stage.writing]);
+  useLayoutEffect(() => {
+    if (previewMode && previousSelected.current !== undefined && selected === undefined) {
+      if (previewButton.current?.isConnected) previewButton.current.focus({ preventScroll: true });
+      else if (searchInput.current?.isConnected) searchInput.current.focus({ preventScroll: true });
+      else resultsRef.current?.focus({ preventScroll: true });
+    }
+    previousSelected.current = selected;
+  }, [previewMode, selected]);
   const byCase = useMemo(() => new Map(cases.map((c) => [c.id, c])), [cases]);
   const sources = useMemo(
     () => [...new Set(attempts.map(origin))].sort(),
@@ -291,8 +387,12 @@ export function Evidence({
   const start = current * pageSize;
   function reset() {
     move(0);
-    expand(undefined);
+    if (!previewMode || !previewDirty) expand(undefined);
     if (resultsRef.current) resultsRef.current.scrollTop = 0;
+  }
+  function closePreview() {
+    setPreviewDirty(false);
+    expand(undefined);
   }
   function clear() {
     search("");
@@ -316,6 +416,7 @@ export function Evidence({
         <label className="reqSearch">
           <Search />
           <input
+            ref={searchInput}
             type="search"
             aria-label="Search evidence"
             placeholder="Search case, attempt or evidence…"
@@ -409,9 +510,22 @@ export function Evidence({
                 <article key={a.id}>
                   <button
                     className="evidenceLine"
-                    onClick={() => expand(open ? undefined : a.id)}
-                    aria-expanded={open}
-                    aria-controls={open ? id + ":" + a.id : undefined}
+                    type="button"
+                    onClick={(event) => {
+                      if (!previewMode) {
+                        expand(open ? undefined : a.id);
+                        return;
+                      }
+                      if (previewDirty && !open) return;
+                      previewButton.current = event.currentTarget;
+                      if (!open) expand(a.id);
+                    }}
+                    aria-pressed={previewMode ? open : undefined}
+                    aria-expanded={previewMode ? undefined : open}
+                    aria-label={previewMode ? `Preview attempt A${a.id}: ${test?.title || "Unknown case"}` : undefined}
+                    aria-controls={open ? (previewMode ? `${id}-preview` : id + ":" + a.id) : undefined}
+                    disabled={previewMode && previewDirty && !open}
+                    title={previewDirty && !open ? "Save or cancel the evidence correction first." : undefined}
                   >
                     <span className="attemptCode">
                       A{a.id}
@@ -437,9 +551,9 @@ export function Evidence({
                     <time dateTime={a.at} title={time(a.at)}>
                       {time(a.at).slice(0, 16)}
                     </time>
-                    <ChevronDown aria-hidden />
+                    {previewMode ? <span className="evidencePreviewAction">Preview</span> : <ChevronDown aria-hidden />}
                   </button>
-                  {open && (
+                  {!previewMode && open && (
                     <div className="evidenceExpanded uiSurfaceReveal" id={id + ":" + a.id}>
                       <AttemptDetails stage={stage} attempt={a} test={test} />
                     </div>
@@ -454,7 +568,7 @@ export function Evidence({
                 disabled={!current}
                 aria-label="Previous page"
                 onClick={() => {
-                  expand(undefined);
+                  if (!previewMode || !previewDirty) expand(undefined);
                     if (resultsRef.current) resultsRef.current.scrollTop = 0;
                   move(current - 1);
                 }}
@@ -466,7 +580,7 @@ export function Evidence({
                 disabled={current + 1 >= pages}
                 aria-label="Next page"
                 onClick={() => {
-                  expand(undefined);
+                  if (!previewMode || !previewDirty) expand(undefined);
                     if (resultsRef.current) resultsRef.current.scrollTop = 0;
                   move(current + 1);
                 }}
@@ -477,6 +591,18 @@ export function Evidence({
           )}
         </>
       )}
+      {previewMode && selected !== undefined && (() => {
+        const attempt = attempts.find((row) => row.id === selected);
+        return attempt ? <EvidencePreview
+          key={attempt.id}
+          stage={stage}
+          attempt={attempt}
+          test={byCase.get(attempt.case)}
+          close={closePreview}
+          dirty={previewDirty}
+          onDirtyChange={setPreviewDirty}
+        /> : null;
+      })()}
     </div>
   );
 }

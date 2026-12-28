@@ -801,6 +801,7 @@ const baseMenuGuidebook: GuidebookEntry[] = [
       "Confirm the environment is ready, then select Log defect and choose Latest failure. Review the original result, severity, priority, owner, other affected cases, workaround, and attachments.",
       "Select Log defect. A new defect starts as open; select Triage, Start fix, then Mark ready for retest.",
       "Retest on the same target: a pass closes the defect, while any other result reopens it. Open Ready for retest or Known issues to track the queue.",
+      "Select Preview on a defect row to inspect its reproduction, metadata, status history, original result, retest, and attachments.",
       "Select Edit defect details to update metadata for the active revision, or download a GitHub issue draft or Jira CSV.",
     ],
   },
@@ -813,7 +814,7 @@ const baseMenuGuidebook: GuidebookEntry[] = [
       "Shows recent attempt history with results, evidence, attachments, corrections, and failure analysis.",
     steps: [
       "Filter attempts by search, source, build, Latest per case, or outcome buttons. Use Reset filters when needed.",
-      "Open an attempt row to review expected and actual results, build metadata, attachments, and previous corrections.",
+      "Select Preview on an attempt row to review expected and actual results, step outcomes, build metadata, attachments, and previous corrections.",
       "Select Add evidence correction to add a reason and correction. For ZAP or axe-core findings, choose Valid, False positive, or Accepted and mark flaky attempts.",
       "Open Result analysis and export to review Failure groups and p95, and save evidence as a ZIP. Original attachments are included only when selected.",
     ],

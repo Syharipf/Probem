@@ -194,6 +194,23 @@ pub fn attach(db: &Connection, root: &Path) -> Result<()> {
     if !initialized {
         create(db)?;
     }
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS acct.notifications(
+            id INTEGER PRIMARY KEY,
+            project TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            defect_id INTEGER NOT NULL,
+            job INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            dismissed_at TEXT,
+            UNIQUE(project,account_id,job,kind)
+         );
+         CREATE INDEX IF NOT EXISTS acct.notifications_recipient
+            ON notifications(project,account_id,dismissed_at,id DESC);",
+    )
+    .map_err(sql)?;
     identity::initialize(db)
 }
 
@@ -946,6 +963,93 @@ pub fn list_members(db: &Connection, project: &str) -> Result<Value> {
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(sql)?;
     Ok(json!(rows))
+}
+
+/// Active installation accounts that are members of this project. The
+/// project-wide installation owner is always eligible; invite-only guests and
+/// accounts with no project membership are omitted.
+pub fn assignable_members(db: &Connection, project: &str) -> Result<Value> {
+    let mut stmt = db
+        .prepare(
+            "SELECT a.id,a.username,CASE WHEN a.owner=1 THEN ?
+                WHEN m.temp_role IS NOT NULL AND m.temp_until>? THEN m.temp_role
+                ELSE m.role END
+             FROM acct.accounts a
+             LEFT JOIN acct.memberships m ON m.account_id=a.id AND m.project=?
+             WHERE a.disabled=0 AND (a.owner=1 OR m.account_id IS NOT NULL)
+             ORDER BY a.owner DESC,a.username COLLATE NOCASE",
+        )
+        .map_err(sql)?;
+    let rows = stmt
+        .query_map(params![crate::rbac::OWNER, now(), project], |row| {
+            Ok(json!({
+                "id": row.get::<_, String>(0)?,
+                "username": row.get::<_, String>(1)?,
+                "role": row.get::<_, String>(2)?,
+            }))
+        })
+        .map_err(sql)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(sql)?;
+    Ok(json!(rows))
+}
+
+pub fn inbox(db: &Connection, project: &str, account_id: &str) -> Result<Value> {
+    let mut stmt = db
+        .prepare(
+            "SELECT id,defect_id,title,created_at FROM acct.notifications
+             WHERE project=? AND account_id=? AND dismissed_at IS NULL
+             ORDER BY id DESC LIMIT 100",
+        )
+        .map_err(sql)?;
+    let rows = stmt
+        .query_map(params![project, account_id], |row| {
+            Ok(json!({
+                "id": row.get::<_, i64>(0)?,
+                "defectId": row.get::<_, i64>(1)?,
+                "title": row.get::<_, String>(2)?,
+                "createdAt": row.get::<_, String>(3)?,
+            }))
+        })
+        .map_err(sql)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(sql)?;
+    Ok(json!(rows))
+}
+
+pub fn notify_assignment(
+    db: &Connection,
+    project: &str,
+    account_id: &str,
+    defect_id: usize,
+    job: i64,
+    title: &str,
+    created_at: &str,
+) -> Result<()> {
+    db.execute(
+        "INSERT OR IGNORE INTO acct.notifications
+         (project,account_id,kind,defect_id,job,title,created_at)
+         VALUES(?,?,'defect-assigned',?,?,?,?)",
+        params![project, account_id, defect_id as i64, job, title, created_at],
+    )
+    .map_err(sql)?;
+    Ok(())
+}
+
+pub fn dismiss_notification(
+    db: &Connection,
+    project: &str,
+    account_id: &str,
+    id: i64,
+    at: &str,
+) -> Result<()> {
+    db.execute(
+        "UPDATE acct.notifications SET dismissed_at=?
+         WHERE id=? AND project=? AND account_id=? AND dismissed_at IS NULL",
+        params![at, id, project, account_id],
+    )
+    .map_err(sql)?;
+    Ok(())
 }
 
 pub fn change_password(

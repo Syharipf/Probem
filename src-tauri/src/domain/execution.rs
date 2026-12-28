@@ -278,6 +278,7 @@ impl State {
         }
         let severity = super::test_runs::defect_severity(data)?;
         let owner = super::test_runs::optional_text(data, "owner", 4096)?;
+        let assignee_id = super::test_runs::defect_assignee(data)?;
         let mut detail = self.defect_detail(data, attempt.case, None)?;
         detail.failure_target = super::test_runs::DefectTarget::from_attempt(attempt);
         let mut defect = Defect {
@@ -293,6 +294,7 @@ impl State {
             created_at: Some(now()),
             severity,
             owner,
+            assignee_id,
             id: self.defects.len() + 1,
             case: attempt.case,
             attempt: attempt.id,

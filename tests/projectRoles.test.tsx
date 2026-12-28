@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Defects, Readiness } from "../src/features/execution/Review";
+import { DefectPreview, Defects, Readiness } from "../src/features/execution/Review";
 import { previewWorkflow } from "../src/features/previewWorkflow";
 import type { StageProps } from "../src/features/stage";
 
@@ -26,7 +26,18 @@ function props(role: string): StageProps {
 
 test("developer and tester can hand off a fix for retest", () => {
   for (const role of ["personal", "tester", "lead", "developer", "viewer"]) {
-    const html = renderToStaticMarkup(<Defects {...props(role)} />);
+    const stage = props(role);
+    const html = renderToStaticMarkup(
+      <DefectPreview
+        stage={stage}
+        defect={stage.w.state.defects[0]}
+        current
+        label={(id) => `Case ${id}`}
+        close={() => {}}
+        dirty={false}
+        onDirtyChange={() => {}}
+      />,
+    );
     expect(html).toContain("Mark ready for retest");
     expect(html).toMatch(
       role === "viewer"

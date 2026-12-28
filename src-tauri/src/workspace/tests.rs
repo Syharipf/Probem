@@ -1481,3 +1481,56 @@ fn concurrent_demotions_keep_a_permanent_lead() {
     });
     assert_eq!(count, 1);
 }
+
+#[test]
+fn assignment_inbox_is_private_persistent_and_transactional() {
+    let mut p = Project::approved();
+    p.lead("ready", checks());
+    p.tester("manual", json!({"case":1,"status":"fail","evidence":"500"}));
+    let lead = login(&mut p.db, "P1", &json!({
+        "role":"lead","lead":"lead-fixture","password":"tester-fixture"
+    }), true).unwrap();
+    let admin = lead["token"].as_str().unwrap();
+    let tester = login(&mut p.db, "P1", &json!({
+        "username":"tester","password":"tester-fixture"
+    }), false).unwrap();
+    let token = tester["token"].as_str().unwrap();
+    let root = p.root.path();
+    let run = |db: &mut Connection, user: &str, op: &str, mut data: V| {
+        data["version"] = workspace_version(db)?;
+        perform_account(db, root, "P1", user, op, &data)
+    };
+    let members = run(&mut p.db, token, "assignable_members", json!({})).unwrap();
+    let recipient = &members.as_array().unwrap().iter().find(|m| m["username"]=="tester").unwrap()["id"];
+    let before = p.state();
+    assert!(run(&mut p.db, admin, "defect", json!({
+        "attempt":1,"title":"Error","assigneeId":"foreign"
+    })).is_err());
+    assert_eq!(before, p.state());
+    run(&mut p.db, admin, "defect", json!({
+        "attempt":1,"title":"Error","assigneeId":recipient
+    })).unwrap();
+    run(&mut p.db, admin, "defect_update", json!({"id":1,"assigneeId":recipient})).unwrap();
+    run(&mut p.db, admin, "defect_update", json!({"id":1,"owner":"Legacy"})).unwrap();
+    assert_eq!(p.state()["defects"][0]["assigneeId"], *recipient);
+    p.db = open(root, "P1").unwrap();
+    let inbox = run(&mut p.db, token, "notifications", json!({})).unwrap();
+    assert_eq!(inbox.as_array().unwrap().len(), 1);
+    assert_eq!(inbox[0]["title"], "Error");
+    assert_eq!(inbox[0]["defectId"], 1);
+    assert_eq!(crate::accounts::inbox(&p.db, "P2", recipient.as_str().unwrap()).unwrap(), json!([]));
+    assert_eq!(run(&mut p.db, admin, "notifications", json!({"accountId":recipient})).unwrap(), json!([]));
+    let dismiss = json!({"id":inbox[0]["id"]});
+    run(&mut p.db, admin, "notification_dismiss", dismiss.clone()).unwrap();
+    assert_eq!(run(&mut p.db, token, "notifications", json!({})).unwrap(), inbox);
+    run(&mut p.db, token, "notification_dismiss", dismiss).unwrap();
+    assert_eq!(run(&mut p.db, token, "notifications", json!({})).unwrap(), json!([]));
+    run(&mut p.db, admin, "defect_update", json!({"id":1,"assigneeId":null})).unwrap();
+    assert!(p.state()["defects"][0].get("assigneeId").is_none());
+    p.db.execute("UPDATE acct.memberships SET role='viewer' WHERE account_id=?", [recipient.as_str().unwrap()]).unwrap();
+    assert!(run(&mut p.db, token, "assignable_members", json!({})).is_err());
+    assert!(run(&mut p.db, token, "defect_update", json!({"id":1,"assigneeId":recipient})).is_err());
+    p.db.execute("DELETE FROM acct.memberships WHERE account_id=?", [recipient.as_str().unwrap()]).unwrap();
+    assert!(run(&mut p.db, token, "notifications", json!({})).is_err());
+    assert!(run(&mut p.db, admin, "defect_update", json!({"id":1,"assigneeId":recipient})).is_err());
+}

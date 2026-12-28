@@ -17,6 +17,7 @@ export type StageProps = {
     profile: string,
     image?: string,
   ) => Promise<RunnerStatus | null>;
+  accounts?: <T>(op: string, data?: Payload) => Promise<T | null>;
   visible?: boolean;
   preferredRunner?: string;
   w: Workspace;

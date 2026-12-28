@@ -248,6 +248,7 @@ export type Workspace = {
       revision?: number;
       retest?: number;
       owner?: string;
+      assigneeId?: string;
       severity?: string;
       priority?: string;
       caseIds?: number[];

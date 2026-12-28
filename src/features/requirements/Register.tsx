@@ -1,3 +1,4 @@
+import { useAssignmentInbox } from "../assignmentInbox";
 import { hosted, useLiveVersion } from "../../hosted";
 import { adapters } from "../execution/adapters";
 import { browserDownload, StageDownloads } from "../StageDownloads";
@@ -433,6 +434,10 @@ export function Register({
     return ok && !cancelled;
   }
   const remoteVersion = useLiveVersion(session?.token, store.accounts ?? store.file);
+  useAssignmentInbox(
+    accountSlot && session?.token && !session.guest ? store.accounts : undefined,
+    Math.max(remoteVersion ?? 0, data?.version ?? 0),
+  );
   const behind =
     remoteVersion !== undefined && data && remoteVersion > (data.version ?? 0);
   useEffect(() => {
@@ -504,6 +509,7 @@ export function Register({
       )}
       {[...mountedPages].map((page) => (
         <StageHost
+          accounts={store.accounts}
           file={hosted && (page === "MCP" || page === "My Access") ? store.accounts : store.file}
           projectKey={projectId ?? project}
           loadCoverageTrend={store.loadCoverageTrend}

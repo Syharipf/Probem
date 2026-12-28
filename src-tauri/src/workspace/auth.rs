@@ -157,6 +157,16 @@ pub(super) fn session_actor(db: &Connection, project: &str, token: &str, role: &
     Ok(session.account.clone())
 }
 
+pub(super) fn session_account_id(
+    db: &Connection,
+    project: &str,
+    token: &str,
+    role: &str,
+) -> Result<Option<String>> {
+    let actor = session_actor(db, project, token, role)?;
+    Ok(actor.strip_prefix("g:").map(str::to_owned))
+}
+
 pub(crate) fn audit_denial(db: &Connection, token: &str, action: &str, channel: crate::rbac::Channel, reason: &str) {
     // Exclude free-form input and command errors from the audit record.
     let message = if reason.starts_with("Session") || reason.starts_with("Sign in") {

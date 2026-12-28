@@ -30,7 +30,7 @@
   min-height: 100dvh;
   background: var(--login-bg);
   color: var(--login-ink);
-  overflow: hidden;
+  overflow-x: clip;
 }
 .loginBackdrop {
   position: absolute;
@@ -38,12 +38,13 @@
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
-  background-image: radial-gradient(#31333a 1.2px, transparent 1.2px);
-  background-size: 28px 28px;
+  background: radial-gradient(ellipse at 24% 48%, #202024 0%, transparent 64%);
   container-type: inline-size;
 }
 
 .loginGraphic {
+  position: relative;
+  isolation: isolate;
   animation: loginEnter .45s var(--login-ease) both;
   grid-area: 1 / 1;
   display: flex;
@@ -52,6 +53,17 @@
   gap: 16px;
   min-width: 0;
   padding: 36px 48px;
+}
+.loginGraphic::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(#414047 1px, transparent 1px);
+  background-size: 30px 30px;
+  mask-image: linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
+  opacity: .42;
 }
 .loginScreen .loginBrand {
   align-self: flex-start;
@@ -79,7 +91,7 @@
 .loginScene {
   position: relative;
   width: min(100%, 540px);
-  margin-top: 20px;
+  margin-top: 24px;
 }
 .loginRun {
   overflow: hidden;
@@ -164,8 +176,8 @@
 .loginDefect {
   position: absolute;
   z-index: 1;
-  right: -14px;
-  top: -22px;
+  right: -44px;
+  top: -44px;
   padding: 10px 14px;
   border: 1px solid #7a4848;
   border-radius: 10px;
@@ -182,6 +194,8 @@
   place-items: center;
   padding: 32px clamp(44px, 4cqw, 66px) 32px clamp(32px, 4cqw, 64px);
   min-width: 0;
+  border-left: 1px solid #303136;
+  background: rgba(18, 19, 22, .52);
 }
 .loginPanelContent { width: min(100%, 380px); display: grid; gap: 16px; animation: loginEnter .35s var(--login-ease) both; }
 .loginScreen .loginHeading h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.01em; line-height: 1.2; color: inherit; }
@@ -216,6 +230,26 @@
 
 .loginScreen .loginForm { display: grid; gap: 16px; animation: loginEnter .26s var(--login-ease) both; }
 .loginScreen .loginForm label:not(.loginRemember) { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: inherit; }
+.loginScreen .loginForm label:not(.loginRemember) > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--login-border);
+  border-radius: 12px;
+  background: #141518;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.loginScreen .loginForm label:not(.loginRemember) > input:hover { border-color: #6b6e77; }
+.loginScreen .loginForm label:not(.loginRemember) > input:focus-visible {
+  border-color: var(--login-gold);
+  outline: none;
+  box-shadow: 0 0 0 3px #e5c07b1f;
+}
+.loginScreen .loginForm label:not(.loginRemember) > input::placeholder { color: #9a9ea8; }
 .loginField {
   display: flex;
   align-items: center;
@@ -342,10 +376,12 @@
   .loginScreen .loginGraphicTitle h2 { font-size: 29px; }
 }
 @container (max-width: 720px) {
-  .loginScreen { display: flex; flex-direction: column; }
+  .loginScreen { display: flex; flex-direction: column; overflow: visible; }
   .loginPanel {
     padding-block: 32px;
     padding-inline: clamp(24px, 7cqw, 42px);
+    border-left: 0;
+    border-bottom: 1px solid #303136;
   }
   .loginGraphic { padding: 22px 20px 42px; }
   .loginBrand img { width: 30px; height: 30px; }
@@ -384,7 +420,7 @@
 }
 
 .loginFloatLabel[data-status="fail"] {
-  left: 52%;
+  left: 55%;
   bottom: 8%;
   color: #ee9a9a;
   border-color: #7a4848;
@@ -410,30 +446,21 @@
   animation-delay: -4s;
 }
 
-@container (max-width:720px) {
-  .loginFloatLabel {
+@container (max-width: 1260px) {
+  .loginFloatLabel { display: none; }
+}
+
+@container (max-width: 1150px) {
+  .loginDefect {
     display: none;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .loginBackdrop {
-    animation: loginBackdropDrift 8s linear infinite;
-  }
-
   .loginFloatLabel {
     animation-name: loginFloatLabelRise;
     animation-timing-function: linear;
     animation-iteration-count: infinite;
-  }
-
-  @keyframes loginBackdropDrift {
-    from {
-      background-position: 0 0;
-    }
-    to {
-      background-position: 56px 56px;
-    }
   }
 
   @keyframes loginFloatLabelRise {
