@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { hosted, mcpEndpoint } from "../hosted";
 import { Copy, Check, RefreshCw } from "lucide-react";
 import type { StageProps } from "./stage";
@@ -9,7 +9,18 @@ const lifetimes: Record<string, number> = {
   "1 day": 1440,
   "1 week": 7 * 1440,
   "1 month": 30 * 1440,
+  "3 months": 90 * 1440,
+  "6 months": 180 * 1440,
+  "1 year": 365 * 1440,
 };
+const timeUnits = new Map([["Minutes", 1], ["Hours", 60], ["Days", 1440]]);
+
+export function tokenMinutes(duration: string, amount: string, unit: string) {
+  if (duration !== "Custom") return Object.hasOwn(lifetimes, duration) ? lifetimes[duration] : undefined;
+  if (!/^[0-9]+$/.test(amount)) return;
+  const minutes = Number(amount) * (timeUnits.get(unit) ?? 0);
+  if (minutes >= 1 && minutes <= lifetimes["1 year"]) return minutes;
+}
 
 type Setup = { command: string; project: string } | { url: string };
 
@@ -81,7 +92,12 @@ export function ProjectToken({
   const [issuedWrite, setIssuedWrite] = useState(false);
   const [expiresAt, setExpiresAt] = useState<number>();
   const [duration, setDuration] = useState("1 day");
-  const durationMinutes = lifetimes[duration];
+  const [amount, setAmount] = useState("1");
+  const [unit, setUnit] = useState("Days");
+  const [issuedMinutes, setIssuedMinutes] = useState<number>();
+  const durationMinutes = tokenMinutes(duration, amount, unit);
+  const limit = lifetimes["1 year"] / timeUnits.get(unit)!;
+  const hint = useId();
   const [message, notify] = useState("");
   const [error, fail] = useState("");
   const [show, reveal] = useState(false);
@@ -99,6 +115,7 @@ export function ProjectToken({
         );
         if (!grant?.token) throw new Error("Could not issue a token.");
         setIssuedWrite(write);
+        setIssuedMinutes(durationMinutes);
         setToken(grant.token);
         setExpiresAt(grant.expiresAt);
         notify("Token issued.");
@@ -153,12 +170,30 @@ export function ProjectToken({
         Token lifetime
         <Picker
           label="Token lifetime"
-          options={Object.keys(lifetimes)}
+          options={[...Object.keys(lifetimes), "Custom"]}
           value={duration}
           disabled={pending}
           onChange={setDuration}
         />
       </div>
+      {duration === "Custom" && (
+        <div className="mcpCustomDuration">
+          <label>
+            Amount
+            <input type="text" inputMode="numeric" value={amount} disabled={pending}
+              aria-invalid={!durationMinutes} aria-describedby={hint}
+              onChange={event => setAmount(event.target.value)} />
+          </label>
+          <div>
+            Unit
+            <Picker label="Unit" options={[...timeUnits.keys()]} value={unit}
+              disabled={pending} onChange={setUnit} />
+          </div>
+          <small id={hint} role={durationMinutes ? undefined : "alert"}>
+            Enter a whole number from 1 to {limit} ({unit.toLowerCase()}).
+          </small>
+        </div>
+      )}
       <p>Tokens expire after at most one year. Issue a new token to extend access.</p>
       {typeof expiresAt === "number" && (
         <p>
@@ -174,7 +209,7 @@ export function ProjectToken({
       <div className="mcpTokenActions">
         <button
           className="primary"
-          disabled={pending}
+          disabled={pending || !durationMinutes}
           onClick={() => change(true)}
         >
           {token ? "Replace" : "Issue"} {write ? "write" : "read-only"} token
@@ -196,7 +231,7 @@ export function ProjectToken({
       {token && (
         <small role="status">
           Issued access · {issuedWrite ? "Read and write" : "Read only"}
-          {issuedWrite !== write &&
+          {(issuedWrite !== write || issuedMinutes !== durationMinutes) &&
             " · Replace the token to apply your new selection."}
         </small>
       )}

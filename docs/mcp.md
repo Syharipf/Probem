@@ -8,7 +8,9 @@
 4. Simpan token di pengelola rahasia klien dan kirim sebagai header `Authorization: Bearer <token>`. **Copy configuration** hanya menyalin alamat dan jenis koneksi. Klien harus mendukung token Bearer kustom. Jangan masukkan token ke URL.
 5. Coba `probem_overview`. Gunakan **Revoke my token** untuk memutus akses klien. Menerbitkan ulang token web membatalkan token web sebelumnya untuk akun dan proyek yang sama. Token desktop tetap terpisah.
 
-Pilihan masa berlaku adalah **1 day** (bawaan), **1 week**, dan **1 month** (30 hari). Token selalu berbatas waktu, paling lama satu tahun bila diterbitkan melalui API; tidak ada lagi token permanen. Token lama tanpa tanggal kedaluwarsa atau melewati batas satu tahun dianggap kedaluwarsa saat dipakai, jadi terbitkan token baru. Token tamu sementara berakhir paling lambat saat akses sementara habis. Mendaftarkan passkey tidak memperpanjang token yang sudah terbit. Pencabutan keanggotaan, penghapusan akun, atau perubahan kata sandi membatalkan akses terkait.
+Untuk token MCP dan **CI import token**, pilih **1 day** (bawaan), **1 week**, **1 month** (30 hari), **3 months** (90 hari), **6 months** (180 hari), **1 year** (365 hari), atau **Custom**. Pada **Custom**, isi **Amount** dengan bilangan bulat positif dan pilih **Unit**. Batasnya 525.600 menit, 8.760 jam, atau 365 hari. Pilihan setiap kartu berlaku terpisah dan baru diterapkan saat Anda menerbitkan atau mengganti token. Semua token memiliki tanggal kedaluwarsa.
+
+Token lama tanpa tanggal kedaluwarsa atau melewati batas satu tahun dianggap kedaluwarsa saat dipakai, jadi terbitkan token baru. Token tamu sementara berakhir paling lambat saat akses sementara habis. Mendaftarkan passkey tidak memperpanjang token yang sudah terbit. Pencabutan keanggotaan, penghapusan akun, atau perubahan kata sandi membatalkan akses terkait.
 
 ## Mulai dari desktop
 

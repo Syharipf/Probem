@@ -49,7 +49,22 @@
   gap: 6px;
   font-size: 13px;
 }
-.reqPage .mcpDuration button.pickTrigger {
+.mcpCustomDuration {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  max-width: 340px;
+  gap: 6px 12px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.mcpCustomDuration > :is(label, div) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.mcpCustomDuration small { grid-column: 1 / -1; }
+.reqPage .mcpCustomDuration input,
+.reqPage :is(.mcpDuration, .mcpCustomDuration) button.pickTrigger {
   min-height: 38px;
   padding-block: 0;
   font-size: 13px;
