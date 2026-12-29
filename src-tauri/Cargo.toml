@@ -17,7 +17,7 @@ rust_xlsxwriter = "0.106"
 zip = { version = "9.7", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4"] }
 keyring = { version = "3.6.3", features = ["async-secret-service", "async-io", "crypto-rust", "apple-native", "windows-native"] }
-sha2 = "0.10"
+sha2 = "0.11"
 ring = "0.17.14"
 chrono = "0.4"
 argon2 = "0.5"
